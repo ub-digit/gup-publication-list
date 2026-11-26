@@ -52,10 +52,10 @@ export function buildPublicationQuery(filter: Record<string, any>, options: { fr
   }
 
   // Author identities selected in the person search.
-  const userIds = filter.gupPersonIds
-    ? (Array.isArray(filter.gupPersonIds)
-        ? filter.gupPersonIds
-        : String(filter.gupPersonIds).split(','))
+  const userIds = filter.person_id
+    ? (Array.isArray(filter.person_id)
+        ? filter.person_id
+        : String(filter.person_id).split(','))
         .map((id: string | number) => Number(id))
         .filter(Number.isFinite)
     : []
@@ -69,10 +69,10 @@ export function buildPublicationQuery(filter: Record<string, any>, options: { fr
   }
 
   // Publication types.
-  const publicationTypeIds = filter.publicationTypeIds
-    ? (Array.isArray(filter.publicationTypeIds)
-        ? filter.publicationTypeIds
-        : String(filter.publicationTypeIds).split(','))
+  const publicationTypeIds = filter.publication_type
+    ? (Array.isArray(filter.publication_type)
+        ? filter.publication_type
+        : String(filter.publication_type).split(','))
         .map((id: string | number) => Number(id))
         .filter(Number.isFinite)
     : []
@@ -92,10 +92,10 @@ export function buildPublicationQuery(filter: Record<string, any>, options: { fr
       .map(Number).filter(value => Number.isSafeInteger(value) && value > 0))]
   }
   const relationships = [
-    ['authors.affiliations.faculty_id', ids(filter.facultyId)],
-    ['authors.affiliations.department_id', ids(filter.institutionIds)],
-    ['series.series_id', ids(filter.seriesIds)],
-    ['projects.project_id', ids(filter.projectIds)]
+    ['authors.affiliations.faculty_id', ids(filter.faculty_id)],
+    ['authors.affiliations.department_id', ids(filter.department_id)],
+    ['series.series_id', ids(filter.serie_id)],
+    ['projects.project_id', ids(filter.project_id)]
   ] as const
   for (const [field, selectedIds] of relationships) {
     if (selectedIds.length) body.query.bool.filter.push({ terms: { [field]: selectedIds } })
@@ -139,7 +139,7 @@ export function buildPublicationQuery(filter: Record<string, any>, options: { fr
     })
   }
 
-  if (filter.peerReviewed === true || filter.peerReviewed === 'true') {
+  if (filter.ref_value === 'ISREF') {
     body.query.bool.filter.push({
       term: {
         'ref_value.keyword': 'ISREF'
@@ -147,7 +147,7 @@ export function buildPublicationQuery(filter: Record<string, any>, options: { fr
     })
   }
 
-  if (filter.artisticWorkOnly === true || filter.artisticWorkOnly === 'true') {
+  if (filter.only_artistic === true || filter.only_artistic === 'true') {
     body.query.bool.filter.push({
       term: {
         'artistic_basis': true   // prefer .keyword if it exists
@@ -156,28 +156,28 @@ export function buildPublicationQuery(filter: Record<string, any>, options: { fr
   }
 
   // Publication years.
-  if (filter.startYear && filter.endYear) {
+  if (filter.start_year && filter.end_year) {
     body.query.bool.filter.push({
       range: {
         pubyear: {
-          gte: filter.startYear,
-          lte: filter.endYear
+          gte: filter.start_year,
+          lte: filter.end_year
         }
       }
     })
-  } else if (filter.startYear) {
+  } else if (filter.start_year) {
     body.query.bool.filter.push({
       range: {
         pubyear: {
-          gte: filter.startYear
+          gte: filter.start_year
         }
       }
     })
-  } else if (filter.endYear) {
+  } else if (filter.end_year) {
     body.query.bool.filter.push({
       range: {
         pubyear: {
-          lte: filter.endYear
+          lte: filter.end_year
         }
       }
     })

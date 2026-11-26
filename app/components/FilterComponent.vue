@@ -13,10 +13,10 @@ const selectedPerson = ref(null)
 const isPersonListOpen = ref(false)
 
 const filters = reactive({
-  startYear: '',
-  endYear: '',
-  peerReviewedOnly: false,
-  artisticOnly: false,
+  start_year: '',
+  end_year: '',
+  ref_value: null,
+  only_artistic: false,
 })
 
 // async function submit() {
@@ -65,26 +65,19 @@ async function searchPosts() {
   if (!gupPersonIds.length) return
 
   try {
-    const params = new URLSearchParams({
-      gupPersonIds: gupPersonIds.join(','),
+    const { publications } = await $fetch('/api/publications', {
+      method: 'POST',
+      body: {
+        person_id: gupPersonIds,
+        start_year: filters.start_year ? Number(filters.start_year) : null,
+        end_year: filters.end_year ? Number(filters.end_year) : null,
+        ref_value: filters.ref_value,
+        only_artistic: filters.only_artistic
+      }
     })
 
-    if (filters.startYear) params.set('pubyear_from', String(filters.startYear))
-    if (filters.endYear) params.set('pubyear_to', String(filters.endYear))
-    if (filters.peerReviewedOnly) params.set('peer_reviewed', 'true')
-    if (filters.artisticOnly) params.set('artistic', 'true')
-
-    const response = await $fetch(`/api/publications/search?${params.toString()}`,
-      {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      }
-    )
-
-    const allAuthorIds = response.flatMap((publication) =>
-      publication.authors.map((author) => author.person[0].id)
+    const allAuthorIds = publications.flatMap(publication =>
+      publication.authors.flatMap(author => author.person.map(person => person.id))
     )
     const matchingIds = gupPersonIds.filter((id) => allAuthorIds.includes(id))
     console.log('Matching IDs:', matchingIds)
@@ -171,7 +164,7 @@ function togglePerson(person) {
     <div class="filters">
       <label class="field">
         <span class="field-label">Startår</span>
-        <select v-model="filters.startYear">
+        <select v-model="filters.start_year">
           <option value="">Startår</option>
           <option v-for="year in years" :key="'from-' + year" :value="year">
             {{ year }}
@@ -181,7 +174,7 @@ function togglePerson(person) {
 
       <label class="field">
         <span class="field-label">Slutår</span>
-        <select v-model="filters.endYear">
+        <select v-model="filters.end_year">
           <option value="">Slutår</option>
           <option v-for="year in years" :key="'to-' + year" :value="year">
             {{ year }}
@@ -192,11 +185,11 @@ function togglePerson(person) {
       <div class="checks">
         <label class="check">
           Endast refereegranskade publikationer
-          <input v-model="filters.peerReviewedOnly" type="checkbox" />
+          <input v-model="filters.ref_value" true-value="ISREF" :false-value="null" type="checkbox" />
         </label>
         <label class="check">
           Endast konstnärligt arbete
-          <input v-model="filters.artisticOnly" type="checkbox" />
+          <input v-model="filters.only_artistic" type="checkbox" />
         </label>
       </div>
     </div>

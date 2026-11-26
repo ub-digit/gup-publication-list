@@ -1,10 +1,7 @@
-version: '3.7'
 services:
   publ-ist:
-    image: docker.ub.gu.se/gup-publication-list:${GIT_REVISION}${PLATFORM}
+    image: docker.ub.gu.se/gup-publication-list:${GIT_REVISION:-local}${PLATFORM:-}
+    pull_policy: build
     build:
-      context: ./pub-list
-      args:
-        - GIT_REPO_URL=${GIT_REPO_URL}
-        - GIT_REVISION=${GIT_REVISION}
- 
+      context: ../..
+      dockerfile: docker/build/pub-list/dockerfile

@@ -66,11 +66,6 @@ const loadPersons = async (query: string): Promise<Person[]> => {
       gupPersonIds: getGupPersonIds(p.names)
     }))
 
-    // alert('Loaded persons: ' + JSON.stringify(persons))
-
-
-    // Store loaded persons for later lookup
-    loadedPersons.value = persons
     return persons
   } catch (error) {
     console.error('Failed to load persons:', error)
@@ -158,7 +153,7 @@ const loadProjects = async (): Promise<{ label: string; value: number }[]> => {
 }
 
 
-const loadInstitutions = async (facultyId = filters.value.facultyId) => {
+const loadInstitutions = async (facultyId = filters.value.faculty_id) => {
   try {
     const response = await $fetch('/api/publications/institutions', {
       method: 'GET',
@@ -198,53 +193,57 @@ const yearOptions = computed(() => {
 
 // Dynamic year options based on selected values
 const startYearOptions = computed(() => {
-  if (!filters.value.endYear) return yearOptions.value
-  return yearOptions.value.filter(year => year <= filters.value.endYear)
+  if (!filters.value.end_year) return yearOptions.value
+  return yearOptions.value.filter(year => year <= filters.value.end_year)
 })
 
 const endYearOptions = computed(() => {
-  if (!filters.value.startYear) return yearOptions.value
-  return yearOptions.value.filter(year => year >= filters.value.startYear)
+  if (!filters.value.start_year) return yearOptions.value
+  return yearOptions.value.filter(year => year >= filters.value.start_year)
 })
 
 
-// Keep track of loaded persons for gupPersonIds lookup
-const loadedPersons = ref<Person[]>([])
+const peerReviewed = computed({
+  get: () => filters.value.ref_value === 'ISREF',
+  set: (checked: boolean) => {
+    filters.value.ref_value = checked ? 'ISREF' : null
+  }
+})
 
+type AuthorOption = Person | { label: string; value: number; gupPersonIds: number[] }
 
-
-// Keep gupPersonIds in sync with selectedPersons
-watch(
-  () => filters.value.selectedPersons,
-  (persons) => {
-    // Find the loaded persons that match the selected IDs and extract their gupPersonIds
-    const selectedGupPersonIds: number[] = []
-    persons.forEach(person => {
-      const loadedPerson = loadedPersons.value.find(p => p.id === person.id)
-      if (loadedPerson && loadedPerson.gupPersonIds) {
-        selectedGupPersonIds.push(...loadedPerson.gupPersonIds)
-      }
-    })
-    filters.value.gupPersonIds = selectedGupPersonIds.filter(Boolean)
+const authorSelection = computed<AuthorOption[]>({
+  get: () => {
+    const { selectedPersons, person_id } = filters.value
+    const selectedIds = new Set(selectedPersons.flatMap(person => person.gupPersonIds))
+    const pastedIds = person_id.filter(id => !selectedIds.has(id)).map(id => ({
+      label: String(id),
+      value: -id,
+      gupPersonIds: [id]
+    }))
+    return [...selectedPersons, ...pastedIds]
   },
-  { deep: true }
-)
+  set: (authors) => {
+    filters.value.selectedPersons = authors.filter(author => 'names' in author)
+    filters.value.person_id = [...new Set(authors.flatMap(author => author.gupPersonIds))]
+  }
+})
 
 // Watch for changes in startYear and endYear to maintain proper filtering
 watch(
-  () => filters.value.startYear,
+  () => filters.value.start_year,
   (newStartYear) => {
-    if (newStartYear && filters.value.endYear && newStartYear > filters.value.endYear) {
-      filters.value.endYear = null as any
+    if (newStartYear && filters.value.end_year && newStartYear > filters.value.end_year) {
+      filters.value.end_year = null
     }
   }
 )
 
 watch(
-  () => filters.value.endYear,
+  () => filters.value.end_year,
   (newEndYear) => {
-    if (newEndYear && filters.value.startYear && newEndYear < filters.value.startYear) {
-      filters.value.startYear = null as any
+    if (newEndYear && filters.value.start_year && newEndYear < filters.value.start_year) {
+      filters.value.start_year = null
     }
   }
 )
@@ -252,28 +251,35 @@ watch(
 const institutions = ref<{ label: string; value: string }[]>([])
 let institutionRequestId = 0
 
+let changingFaculty = false
+const facultySelection = computed({
+  get: () => filters.value.faculty_id,
+  set: (facultyId: number | null) => {
+    changingFaculty = true
+    filters.value.faculty_id = facultyId
+    changingFaculty = false
+  }
+})
+
 watch(
-  () => filters.value.facultyId,
+  () => filters.value.faculty_id,
   async (facultyId) => {
+    const validateDepartments = changingFaculty
+    const selectedDepartments = filters.value.department_id
     const requestId = ++institutionRequestId
     const availableInstitutions = await loadInstitutions(facultyId)
 
-    // Ignore a slower response for a faculty that is no longer selected.
     if (requestId !== institutionRequestId || !availableInstitutions) return
 
     institutions.value = availableInstitutions
+    if (!validateDepartments || selectedDepartments !== filters.value.department_id) return
 
-    const availableInstitutionIds = new Set(
-      availableInstitutions.map(institution => String(institution.value))
-    )
-    const hasInstitutionOutsideFaculty = filters.value.institutionIds.some(
-      institutionId => !availableInstitutionIds.has(String(institutionId))
-    )
-
-    if (hasInstitutionOutsideFaculty) {
-      filters.value.institutionIds = []
+    const availableIds = new Set(availableInstitutions.map(institution => String(institution.value)))
+    if (selectedDepartments.some(id => !availableIds.has(id))) {
+      filters.value.department_id = []
     }
   },
+  { flush: 'sync' }
 )
 
 // Filter function to only allow numeric input
@@ -408,7 +414,7 @@ const numericInputFilter = (input: string): boolean => {
           <label for="start-year">{{ $t('filter.startYear') }}</label>
           <Multiselect
             id="start-year"
-            v-model="filters.startYear"
+            v-model="filters.start_year"
             :options="startYearOptions"
             :placeholder="$t('filter.startYear')"
             :can-clear="true"
@@ -423,7 +429,7 @@ const numericInputFilter = (input: string): boolean => {
           <label for="end-year">{{ $t('filter.endYear') }}</label>
           <Multiselect
             id="end-year"
-            v-model="filters.endYear"
+            v-model="filters.end_year"
             :options="endYearOptions"
             :placeholder="$t('filter.endYear')"
             :can-clear="true"
@@ -437,11 +443,11 @@ const numericInputFilter = (input: string): boolean => {
 
       <div class="checkboxes">
         <label class="checkbox-label">
-          <input type="checkbox" v-model="filters.peerReviewed" id="peer-reviewed" />
+          <input type="checkbox" v-model="peerReviewed" id="peer-reviewed" />
           {{ $t('filter.peerReviewed') }}
         </label>
          <label class="checkbox-label">
-          <input type="checkbox" v-model="filters.artisticWorkOnly" id="artistic-work" />
+          <input type="checkbox" v-model="filters.only_artistic" id="artistic-work" />
           {{ $t('filter.artisticOnly') }}
         </label>
         <label class="checkbox-label">
@@ -457,7 +463,7 @@ const numericInputFilter = (input: string): boolean => {
         <label for="authors">{{ $t('filter.authors') }}</label>
         <Multiselect
           id="authors"
-          v-model="filters.selectedPersons"
+          v-model="authorSelection"
           mode="tags"
           :placeholder="$t('filter.authors')"
           :filter-results="false"
@@ -476,7 +482,7 @@ const numericInputFilter = (input: string): boolean => {
         <label for="publication-type">{{ $t('filter.publicationType') }}</label>
         <Multiselect
           id="publication-type"
-          v-model="filters.publicationTypeIds"
+          v-model="filters.publication_type"
           mode="tags"
           :options="loadPublicationTypes"
           :placeholder="$t('filter.publicationType')"
@@ -491,7 +497,7 @@ const numericInputFilter = (input: string): boolean => {
         <label for="faculty">{{ $t('filter.faculty') }}</label>
         <Multiselect
           id="faculty"
-          v-model="filters.facultyId"
+          v-model="facultySelection"
           :options="loadFaculties"
           :placeholder="$t('filter.faculty')"
           :can-clear="true"
@@ -504,7 +510,7 @@ const numericInputFilter = (input: string): boolean => {
         <label for="series">{{ $t('filter.series') }}</label>
         <Multiselect
           id="series"
-          v-model="filters.seriesIds"
+          v-model="filters.serie_id"
           mode="tags"
           :options="loadSeries"
           :placeholder="$t('filter.series')"
@@ -519,9 +525,10 @@ const numericInputFilter = (input: string): boolean => {
         <label for="institution">{{ $t('filter.institution') }}</label>
         <Multiselect
           id="institution"
-          v-model="filters.institutionIds"
+          v-model="filters.department_id"
           mode="tags"
           :options="institutions"
+          :allow-absent="true"
           :placeholder="$t('filter.institution')"
           :can-clear="true"
           :searchable="true"
@@ -532,7 +539,7 @@ const numericInputFilter = (input: string): boolean => {
         <label for="project">{{ $t('filter.project') }}</label>
         <Multiselect
           id="project"
-          v-model="filters.projectIds"
+          v-model="filters.project_id"
           mode="tags"
           :options="loadProjects"
           :placeholder="$t('filter.project')"

@@ -3,17 +3,17 @@ import type { Person } from './person'
 export interface Filter {
     searchTerm: string;
     selectedPersons: Person[];
-    startYear: number | null;
-    endYear: number | null;
-    publicationTypeIds: number[];
-    institutionIds: string[];
-    facultyId: number | null;
-    seriesIds: number[];
-    projectIds: number[];
-    gupPersonIds: number[];
-    peerReviewed: boolean;
+    start_year: number | null;
+    end_year: number | null;
+    publication_type: number[];
+    department_id: string[];
+    faculty_id: number | null;
+    serie_id: number[];
+    project_id: number[];
+    person_id: number[];
+    ref_value: 'ISREF' | null;
     isOa: boolean;
-    artisticWorkOnly: boolean;
+    only_artistic: boolean;
     sortBy?: 'year' | 'title' | 'publication_type_id';
 
 }

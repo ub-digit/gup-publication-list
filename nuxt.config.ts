@@ -19,7 +19,7 @@ export default defineNuxtConfig({
     }
   },
   runtimeConfig: {
-    elasticsearchUrl: '',
+    elasticsearchUrl: 'http:localhost:9200',
     adminBackendUrl: '',
     gupUrl: ''
   }

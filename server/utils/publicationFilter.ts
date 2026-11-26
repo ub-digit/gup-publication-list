@@ -2,7 +2,7 @@ import { createError } from 'h3'
 
 // Department selections include descendants, matching the existing GUP search.
 export async function resolvePublicationFilter(filter: Record<string, any>, elasticsearchUrl: string) {
-  const values = Array.isArray(filter.institutionIds) ? filter.institutionIds : String(filter.institutionIds ?? '').split(',')
+  const values = Array.isArray(filter.department_id) ? filter.department_id : String(filter.department_id ?? '').split(',')
   const ids = [...new Set(values.filter(value => String(value).trim() !== '')
     .map(Number).filter(value => Number.isSafeInteger(value) && value > 0))]
   if (!ids.length) return filter
@@ -31,5 +31,5 @@ export async function resolvePublicationFilter(filter: Record<string, any>, elas
   }
   const descendants = data.hits.hits.map((hit: any) => Number(hit._source?.id ?? hit._id))
     .filter((id: number) => Number.isSafeInteger(id) && id > 0)
-  return { ...filter, institutionIds: [...new Set([...ids, ...descendants])] }
+  return { ...filter, department_id: [...new Set([...ids, ...descendants])] }
 }

@@ -74,6 +74,18 @@ bun run preview
 
 Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
 
+## Docker
+
+From the repository root, start the application at `http://localhost:55000`.
+The production Compose file builds from the current checkout, including uncommitted
+source changes. Run the command again after editing the source to rebuild the image.
+Compose reads the backend URLs from `docker/.env` and joins the existing
+`gup-admin_gup-admin` Docker network.
+
+```bash
+docker compose --env-file docker/.env -f docker/docker-compose.yml up -d --build
+```
+
 ## GUP management link
 
 Set `NUXT_GUP_URL` to the browser-accessible base URL of GUP. For the local

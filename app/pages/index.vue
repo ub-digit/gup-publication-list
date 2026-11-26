@@ -1,122 +1,48 @@
 <script setup lang="ts">
 import PublicationFilter from '~/components/PublicationFilter.vue'
-import type { Filter } from '#shared/types/filter'
-import type { Person } from '#shared/types/person'
+import { publicationFilterHash, publicationStateFromUrl } from '#shared/utils/publicationFilterUrl'
 
-const route = useRoute()
 const router = useRouter()
-
-const queryValue = (value: string | string[] | null | undefined): string | undefined =>
-  Array.isArray(value) ? value[0] : value ?? undefined
-
-const queryValues = (value: string | string[] | null | undefined): string[] =>
-  (Array.isArray(value) ? value : value ? [value] : []).filter(Boolean)
-
-const numberValues = (value: string | string[] | null | undefined): number[] =>
-  queryValues(value).map(Number).filter(Number.isFinite)
-
-const numberValue = (value: string | string[] | null | undefined): number | null => {
-  const parsed = Number(queryValue(value))
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-const pageFromQuery = (query: typeof route.query): number => {
-  const page = numberValue(query.page)
-  return page && page >= 1 ? Math.floor(page) : 1
-}
-
-const values = <T>(value: T | T[] | null | undefined): T[] =>
-  Array.isArray(value) ? value : value == null ? [] : [value]
-
-const sameIds = (left: number[], right: number[]) => {
-  if (left.length !== right.length) return false
-
-  const sortedLeft = [...left].sort((a, b) => a - b)
-  const sortedRight = [...right].sort((a, b) => a - b)
-  return sortedLeft.every((id, index) => id === sortedRight[index])
-}
-
-const filterFromQuery = (query: typeof route.query, selectedPersons: Person[] = []): Filter => {
-  const sortBy = queryValue(query.sortBy)
-  const gupPersonIds = numberValues(query.gupPersonIds)
-  const selectedPersonGupIds = selectedPersons.flatMap(person => person.gupPersonIds || [])
-  const shouldPreserveSelectedPersons = sameIds(selectedPersonGupIds, gupPersonIds)
-
-  return {
-    searchTerm: queryValue(query.searchTerm) ?? '',
-    selectedPersons: shouldPreserveSelectedPersons ? selectedPersons : [],
-    startYear: numberValue(query.startYear),
-    endYear: numberValue(query.endYear),
-    publicationTypeIds: numberValues(query.publicationTypeIds),
-    institutionIds: queryValues(query.institutionIds),
-    facultyId: numberValue(query.facultyId),
-    seriesIds: numberValues(query.seriesIds),
-    projectIds: numberValues(query.projectIds),
-    gupPersonIds,
-    peerReviewed: queryValue(query.peerReviewed) === 'true',
-    isOa: queryValue(query.isOa) === 'true',
-    artisticWorkOnly: queryValue(query.artisticWorkOnly) === 'true',
-    sortBy: sortBy === 'title' || sortBy === 'publication_type_id' ? sortBy : 'year'
-  }
-}
-
-const filterToQuery = (value: Filter) => {
-  const publicationTypeIds = values(value.publicationTypeIds).map(String)
-  const institutionIds = values(value.institutionIds)
-  const seriesIds = values(value.seriesIds).map(String)
-  const projectIds = values(value.projectIds).map(String)
-  const gupPersonIds = values(value.gupPersonIds).map(String)
-
-  return {
-    ...(value.searchTerm ? { searchTerm: value.searchTerm } : {}),
-    ...(value.startYear ? { startYear: String(value.startYear) } : {}),
-    ...(value.endYear ? { endYear: String(value.endYear) } : {}),
-    ...(publicationTypeIds.length ? { publicationTypeIds } : {}),
-    ...(institutionIds.length ? { institutionIds } : {}),
-    ...(value.facultyId ? { facultyId: String(value.facultyId) } : {}),
-    ...(seriesIds.length ? { seriesIds } : {}),
-    ...(projectIds.length ? { projectIds } : {}),
-    ...(gupPersonIds.length ? { gupPersonIds } : {}),
-    ...(value.peerReviewed ? { peerReviewed: 'true' } : {}),
-    ...(value.isOa ? { isOa: 'true' } : {}),
-    ...(value.artisticWorkOnly ? { artisticWorkOnly: 'true' } : {}),
-    ...(value.sortBy && value.sortBy !== 'year' ? { sortBy: value.sortBy } : {})
-  }
-}
-
-const filter = ref<Filter>(filterFromQuery(route.query))
-const currentPage = ref(pageFromQuery(route.query))
+const initialState = publicationStateFromUrl('')
+const filter = ref(initialState.filter)
+const currentPage = ref(initialState.page)
 const pageSize = 20
 let applyingRoute = false
 
-watch(() => route.query, (query) => {
+function applyRoute(fullPath: string) {
   applyingRoute = true
-  const nextFilter = filterFromQuery(query, filter.value.selectedPersons)
-  if (JSON.stringify(nextFilter) !== JSON.stringify(filter.value)) {
-    filter.value = nextFilter
+  const next = publicationStateFromUrl(fullPath)
+  const current = filter.value
+  if (publicationFilterHash(next.filter, 1) !== publicationFilterHash(current, 1)) {
+    if (next.filter.person_id.join(';') === current.person_id.join(';')) {
+      next.filter.selectedPersons = current.selectedPersons
+    }
+    filter.value = next.filter
   }
-  currentPage.value = pageFromQuery(query)
+  currentPage.value = next.page
   void nextTick(() => {
     applyingRoute = false
   })
+}
+
+// Fragments are available only in the browser. Wait until hydration has finished.
+onMounted(() => {
+  applyRoute(router.currentRoute.value.fullPath)
+  watch(() => router.currentRoute.value.fullPath, applyRoute)
 })
 
 watch(filter, () => {
-  if (!applyingRoute) {
-    currentPage.value = 1
-  }
+  if (!applyingRoute) currentPage.value = 1
 }, { deep: true })
 
 watch([filter, currentPage], ([value, page]) => {
   if (applyingRoute) return
 
-  const query = {
-    ...filterToQuery(value),
-    ...(page > 1 ? { page: String(page) } : {})
-  }
-  if (JSON.stringify(query) !== JSON.stringify(route.query)) {
-    void router.replace({ query })
-  }
+  const fullPath = router.currentRoute.value.fullPath
+  const hashStart = fullPath.indexOf('#')
+  const base = hashStart === -1 ? fullPath : fullPath.slice(0, hashStart)
+  const nextPath = base + publicationFilterHash(value, page)
+  if (nextPath !== fullPath) void router.replace(nextPath)
 }, { deep: true })
 
 const searchRequest = computed(() => ({
