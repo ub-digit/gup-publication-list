@@ -1,22 +1,35 @@
 <script setup lang="ts">
 import PublicationFilter from '~/components/PublicationFilter.vue'
 import type { Person } from '#shared/types/person'
-import { publicationFilterHash, publicationStateFromUrl } from '#shared/utils/publicationFilterUrl'
+import { publicationFilterQuery, publicationStateFromQuery } from '#shared/utils/publicationFilterUrl'
 
+const route = useRoute()
 const router = useRouter()
-const initialState = publicationStateFromUrl('')
-const filter = ref(initialState.filter)
 // Keep the names available when the list remounts after returning from a publication.
 const authorSelections = useState<Record<string, Person[]>>('publication-author-selections', () => ({}))
+const initialState = publicationStateFromQuery(route.query)
+initialState.filter.selectedPersons = authorSelections.value[initialState.filter.person_id.join(';')] ?? []
+const filter = ref(initialState.filter)
 const currentPage = ref(initialState.page)
 const pageSize = 20
+const listRouteName = route.name
 let applyingRoute = false
 
-function applyRoute(fullPath: string) {
+onMounted(() => {
+  watch(() => route.hash, (hash) => {
+    if (!hash || route.name !== listRouteName) return
+
+    void router.replace({ path: route.path, query: route.query })
+  }, { immediate: true })
+})
+
+watch(() => route.query, (query) => {
+  if (route.name !== listRouteName) return
+
   applyingRoute = true
-  const next = publicationStateFromUrl(fullPath)
+  const next = publicationStateFromQuery(query)
   const current = filter.value
-  if (publicationFilterHash(next.filter, 1) !== publicationFilterHash(current, 1)) {
+  if (JSON.stringify(publicationFilterQuery(next.filter, 1)) !== JSON.stringify(publicationFilterQuery(current, 1))) {
     next.filter.selectedPersons = authorSelections.value[next.filter.person_id.join(';')] ?? []
     filter.value = next.filter
   }
@@ -24,12 +37,6 @@ function applyRoute(fullPath: string) {
   void nextTick(() => {
     applyingRoute = false
   })
-}
-
-// Fragments are available only in the browser. Wait until hydration has finished.
-onMounted(() => {
-  applyRoute(router.currentRoute.value.fullPath)
-  watch(() => router.currentRoute.value.fullPath, applyRoute)
 })
 
 watch(filter, () => {
@@ -43,11 +50,11 @@ watch([filter, currentPage], ([value, page]) => {
     authorSelections.value[value.person_id.join(';')] = value.selectedPersons
   }
 
-  const fullPath = router.currentRoute.value.fullPath
-  const hashStart = fullPath.indexOf('#')
-  const base = hashStart === -1 ? fullPath : fullPath.slice(0, hashStart)
-  const nextPath = base + publicationFilterHash(value, page)
-  if (nextPath !== fullPath) void router.replace(nextPath)
+  const current = router.currentRoute.value
+  if (current.name !== listRouteName) return
+
+  const next = { path: current.path, query: { ...current.query, ...publicationFilterQuery(value, page) } }
+  if (router.resolve(next).fullPath !== current.fullPath) void router.replace(next)
 }, { deep: true })
 
 const searchRequest = computed(() => ({
@@ -131,7 +138,7 @@ useHead({
     },
     {
       rel: 'stylesheet',
-      href: 'https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap'
+      href: 'https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700&display=swap'
     }
   ]
 })

@@ -1,17 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { publicationFilterHash, publicationStateFromUrl } from '../shared/utils/publicationFilterUrl.ts'
+import { publicationFilterQuery, publicationStateFromQuery } from '../shared/utils/publicationFilterUrl.ts'
 import { buildPublicationQuery } from '../server/utils/publicationQuery.ts'
 
-const legacyHash = '#!department_id=1300&end_year=2003&faculty_id=63&only_artistic=true&person_id=194321%3B149081%3B1335095&project_id=41&publication_type=21&ref_value=ISREF&serie_id=1482&start_year=1942'
+const listPath = '/publications/list'
+const router = createRouter({ history: createMemoryHistory(), routes: [{ path: listPath, component: {} }] })
 
-test('round-trips the legacy URL and applies all filters to search and export', async () => {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: {} }] })
-  await router.push('/' + legacyHash)
-  const { filter, page } = publicationStateFromUrl(router.currentRoute.value.fullPath)
+test('round-trips query parameters and applies all filters to search and export', () => {
+  const searchParams = 'department_id=1300&end_year=2003&faculty_id=63&only_artistic=true&person_id=194321&person_id=149081&person_id=1335095&project_id=41&publication_type=21&ref_value=ISREF&serie_id=1482&start_year=1942'
+  const path = `${listPath}?${searchParams}`
+  const { filter, page } = publicationStateFromQuery(router.resolve(path).query)
 
-  assert.equal(publicationFilterHash(filter, page), legacyHash)
+  assert.equal(router.resolve({ path: listPath, query: publicationFilterQuery(filter, page) }).fullPath, path)
   assert.equal(page, 1)
   assert.deepEqual(filter.person_id, [194321, 149081, 1335095])
 
@@ -33,13 +34,30 @@ test('round-trips the legacy URL and applies all filters to search and export', 
 })
 
 test('preserves escaped text, additional filters and pagination', () => {
-  const { filter } = publicationStateFromUrl('/')
+  const { filter } = publicationStateFromQuery({})
   const next = { ...filter, searchTerm: 'A & B; C # D + E %26', isOa: true, sortBy: 'title' }
-  assert.deepEqual(publicationStateFromUrl('/' + publicationFilterHash(next, 2)), { filter: next, page: 2 })
+  const route = router.resolve({ path: listPath, query: publicationFilterQuery(next, 2) })
+  assert.equal(route.hash, '')
+  assert.deepEqual(publicationStateFromQuery(router.resolve(route.fullPath).query), { filter: next, page: 2 })
 })
 
-test('ignores camelCase query links and omits a fragment when filters are cleared', () => {
-  const defaults = publicationStateFromUrl('/')
-  assert.deepEqual(publicationStateFromUrl('/?startYear=1942&peerReviewed=true'), defaults)
-  assert.equal(publicationFilterHash(defaults.filter, defaults.page), '')
+test('clearing filters removes their query keys and preserves unrelated parameters', () => {
+  const current = router.resolve(`${listPath}?department_id=1133&department_id=1134&page=5&origin=library`)
+  const defaults = publicationStateFromQuery({})
+  const cleared = publicationFilterQuery(defaults.filter, defaults.page)
+  assert.equal(router.resolve({ path: listPath, query: cleared }).fullPath, listPath)
+  assert.equal(
+    router.resolve({ path: listPath, query: { ...current.query, ...cleared } }).fullPath,
+    `${listPath}?origin=library`
+  )
+})
+
+test('ignores fragment filters and drops invalid or duplicate query IDs', () => {
+  const fragment = router.resolve(`${listPath}#!department_id=1133&page=5`)
+  assert.deepEqual(publicationStateFromQuery(fragment.query), publicationStateFromQuery({}))
+
+  const route = router.resolve(`${listPath}?department_id=1133&department_id=1134&department_id=1133&department_id=0&department_id&department_id=invalid&page=-1`)
+  const { filter, page } = publicationStateFromQuery(route.query)
+  assert.deepEqual(filter.department_id, ['1133', '1134'])
+  assert.equal(page, 1)
 })
