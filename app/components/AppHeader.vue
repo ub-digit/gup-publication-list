@@ -2,11 +2,11 @@
   <header class="gup-header" @keydown.esc="closeMenu(true)">
     <div class="gup-header__inner">
       <div class="gup-header__brand">
-        <NuxtLink to="/" class="gup-header__org">
+        <NuxtLink to="/publications/list" class="gup-header__org">
           GÖTEBORGS<br />UNIVERSITETSBIBLIOTEK
         </NuxtLink>
         <span class="gup-header__divider" aria-hidden="true" />
-        <NuxtLink to="/" class="gup-header__app">GUP</NuxtLink>
+        <NuxtLink to="/publications/list" class="gup-header__app">GUP</NuxtLink>
       </div>
 
       <button type="button" class="gup-header__lang" @click="toggleLocale">{{ localeLabel }}</button>
@@ -60,7 +60,7 @@ const toggleLocale = () => setLocale(locale.value === 'sv' ? 'en' : 'sv')
 .gup-header {
   background: #005ea8;
   color: #fff;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Open Sans", sans-serif;
 }
 
 .gup-header__inner {

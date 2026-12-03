@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import PublicationFilter from '~/components/PublicationFilter.vue'
+import type { Person } from '#shared/types/person'
 import { publicationFilterHash, publicationStateFromUrl } from '#shared/utils/publicationFilterUrl'
 
 const router = useRouter()
 const initialState = publicationStateFromUrl('')
 const filter = ref(initialState.filter)
+// Keep the names available when the list remounts after returning from a publication.
+const authorSelections = useState<Record<string, Person[]>>('publication-author-selections', () => ({}))
 const currentPage = ref(initialState.page)
 const pageSize = 20
 let applyingRoute = false
@@ -14,9 +17,7 @@ function applyRoute(fullPath: string) {
   const next = publicationStateFromUrl(fullPath)
   const current = filter.value
   if (publicationFilterHash(next.filter, 1) !== publicationFilterHash(current, 1)) {
-    if (next.filter.person_id.join(';') === current.person_id.join(';')) {
-      next.filter.selectedPersons = current.selectedPersons
-    }
+    next.filter.selectedPersons = authorSelections.value[next.filter.person_id.join(';')] ?? []
     filter.value = next.filter
   }
   currentPage.value = next.page
@@ -37,6 +38,10 @@ watch(filter, () => {
 
 watch([filter, currentPage], ([value, page]) => {
   if (applyingRoute) return
+
+  if (value.selectedPersons.length) {
+    authorSelections.value[value.person_id.join(';')] = value.selectedPersons
+  }
 
   const fullPath = router.currentRoute.value.fullPath
   const hashStart = fullPath.indexOf('#')
@@ -276,5 +281,17 @@ useHead({
   .pagination-number { display: none; }
   .pagination-status { display: block; text-align: center; }
   .pagination-button { margin: 0; border-radius: 4px; }
+}
+
+h1 {
+  color: rgb(51, 51, 51);
+  font-family: "Open Sans", sans-serif;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 39.6px;
+  margin-bottom: 10px;
+  margin-left: 0px;
+  margin-right: 0px;
+  margin-top: 20px
 }
 </style>

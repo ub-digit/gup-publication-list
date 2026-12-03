@@ -1,41 +1,49 @@
-export default defineEventHandler(async (event) => {
-    const config = useRuntimeConfig(event)
+type PublicationTypeSearchResponse = {
+  hits?: {
+    hits?: { _source?: { id?: unknown; label_sv?: unknown; label_en?: unknown } }[]
+  }
+}
 
-    console.log('Fetching publication types from external API...')
+export default defineEventHandler(async () => {
+  const elasticsearchUrl = process.env.NUXT_ELASTICSEARCH_URL?.trim()
+  if (!elasticsearchUrl) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Elasticsearch URL is not configured'
+    })
+  }
 
-    const response = await fetch(`${config.adminBackendUrl}/publication_types`, {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    });
+  const response = await fetch(`${elasticsearchUrl.replace(/\/+$/, '')}/publication_types/_search`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      size: 1000,
+      _source: ['id', 'label_sv', 'label_en']
+    })
+  })
 
-    if (!response.ok) {
-        throw createError({
-            statusCode: response.status,
-            statusMessage: `Publication types API error: ${response.statusText}`
-        })
-    }
+  if (!response.ok) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: 'Elasticsearch publication types lookup failed'
+    })
+  }
 
-    const data = await response.json()
+  const data: PublicationTypeSearchResponse = await response.json()
+  const hits = data?.hits?.hits
+  if (!Array.isArray(hits)) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: 'Elasticsearch returned an unexpected publication types response'
+    })
+  }
 
-    // The GUP API wraps the list in a `publication_types` property.
-    const publicationTypes = Array.isArray(data)
-        ? data
-        : data.publication_types
+  return hits.flatMap((hit) => {
+    const { id, label_sv, label_en } = hit?._source ?? {}
+    if (typeof id !== 'number' || !Number.isSafeInteger(id)) return []
 
-    if (!Array.isArray(publicationTypes)) {
-        throw createError({
-            statusCode: 502,
-            statusMessage: 'Publication types API returned an unexpected response format'
-        })
-    }
-
-    // Transform data to use publication_type_label as label and publication_type_id as value
-    const transformedData = publicationTypes.map((item: any) => ({
-        label: item.publication_type_label,
-        value: item.publication_type_id
-    }))
-
-    return transformedData
-});
+    const swedish = typeof label_sv === 'string' ? label_sv.trim() : ''
+    const english = typeof label_en === 'string' ? label_en.trim() : ''
+    return swedish || english ? [{ id, label_sv: swedish, label_en: english }] : []
+  })
+})

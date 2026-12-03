@@ -4,6 +4,9 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   css: ['~/assets/css/main.css'],
+  routeRules: {
+    '/': { redirect: '/publications/list' }
+  },
   modules: ['@nuxtjs/i18n'],
   i18n: {
     defaultLocale: 'sv',

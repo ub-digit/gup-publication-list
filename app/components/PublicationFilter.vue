@@ -7,7 +7,16 @@ import Multiselect from '@vueform/multiselect'
 // Parent owns the filter object via v-model
 const filters = defineModel<Filter>({ required: true })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+
+const publicationTypes = ref<{ id: number; label_sv: string; label_en: string }[]>([])
+const publicationTypeOptions = computed(() => {
+  const language = locale.value
+  return publicationTypes.value.map(({ id, label_sv, label_en }) => ({
+    label: language === 'en' ? label_en || label_sv : label_sv || label_en,
+    value: id
+  })).sort((a, b) => a.label.localeCompare(b.label, language))
+})
 
 const sortOptions = computed(() => [
   { label: t('filter.year'), value: 'year' },
@@ -43,9 +52,6 @@ onMounted(async () => {
 
 
 const loadPersons = async (query: string): Promise<Person[]> => {
-  if (!query || query.length < 3) return []
-
-
   try {
     const response = await $fetch('/api/persons/persons', {
       method: 'POST',
@@ -119,19 +125,11 @@ const loadSeries = async (): Promise<{ label: string; value: number }[]> => {
 }
 
 
-const loadPublicationTypes = async (): Promise<{ label: string; value: number }[]> => {
+const loadPublicationTypes = async () => {
   try {
-    const response = await $fetch('/api/publications/publicationtype', {
-      method: 'GET',
-      headers: {
-      'Content-Type': 'application/json'
-      }
-    })
-
-    return response || []
+    publicationTypes.value = await $fetch('/api/publications/publicationtype', { retry: 0 })
   } catch (error) {
     console.error('Failed to load publication types:', error)
-    return []
   }
 }
 
@@ -211,6 +209,34 @@ const peerReviewed = computed({
 })
 
 type AuthorOption = Person | { label: string; value: number; gupPersonIds: number[] }
+
+const authorsMultiselect = ref<InstanceType<typeof Multiselect> | null>(null)
+const authorQuery = ref('')
+const authorOptions = ref<Person[]>([])
+const authorsLoading = ref(false)
+const canSearchAuthors = computed(() => authorQuery.value.length >= 3)
+
+watch(authorQuery, (query, _previousQuery, onCleanup) => {
+  authorOptions.value = []
+  authorsLoading.value = canSearchAuthors.value
+  if (!canSearchAuthors.value) return
+
+  let current = true
+  const timer = setTimeout(async () => {
+    const persons = await loadPersons(query)
+    if (!current) return
+
+    authorOptions.value = persons
+    authorsLoading.value = false
+  }, 300)
+
+  onCleanup(() => {
+    current = false
+    clearTimeout(timer)
+  })
+})
+
+watch(authorOptions, () => authorsMultiselect.value?.setPointerFirst(), { flush: 'post' })
 
 const authorSelection = computed<AuthorOption[]>({
   get: () => {
@@ -323,11 +349,15 @@ const numericInputFilter = (input: string): boolean => {
   min-width: 160px;
 }
 
-.field label {
-  font-size: 0.9rem;
-  font-weight: 500;
-  margin-bottom: 0.35rem;
+.filters-form label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
   color: #333;
+}
+
+.field label {
+  margin-bottom: 5px;
 }
 
 .field .multiselect {
@@ -345,8 +375,6 @@ const numericInputFilter = (input: string): boolean => {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.9rem;
-  color: #333;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -364,10 +392,14 @@ const numericInputFilter = (input: string): boolean => {
 
 .results-toolbar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 16px;
   margin: 24px 0;
+}
+
+.results-toolbar > :slotted(.result-count) {
+  grid-column: 1 / -1;
 }
 
 .sort-field {
@@ -377,7 +409,6 @@ const numericInputFilter = (input: string): boolean => {
   min-width: 0;
 }
 
-.sort-field label { font-weight: 700; }
 .sort-field .multiselect { width: 144px; min-width: 0; margin: 0; }
 
 .field .multiselect:focus-within, .sort-field .multiselect:focus-within { outline: 3px solid #b04d00; outline-offset: 3px; }
@@ -387,7 +418,7 @@ const numericInputFilter = (input: string): boolean => {
   .sort-field .multiselect { min-height: 44px; font-size: 16px; }
   .filters-row, .year-group { display: flex; flex-direction: column; gap: 16px; }
   .year-group, .field, .author-field, .pubtype-field { width: 100%; min-width: 0; }
-  .field label, .checkbox-label { font-size: 16px; }
+  .filters-form label { font-size: 16px; }
   .field .multiselect { min-width: 0; min-height: 44px; font-size: 16px; --ms-tag-font-size: 1rem; }
   .checkboxes { padding-top: 0; gap: 0; }
   .checkbox-label { white-space: normal; min-height: 44px; }
@@ -405,7 +436,6 @@ const numericInputFilter = (input: string): boolean => {
 
 <template>
   <form class="filters-form" @submit.prevent>
-    <h2 class="filters-title">{{ $t('filter.title') }}</h2>
 
     <!-- Row 1: Startår + Slutår + checkboxes -->
     <div class="filters-row">
@@ -463,18 +493,19 @@ const numericInputFilter = (input: string): boolean => {
         <label for="authors">{{ $t('filter.authors') }}</label>
         <Multiselect
           id="authors"
+          ref="authorsMultiselect"
           v-model="authorSelection"
           mode="tags"
           :placeholder="$t('filter.authors')"
           :filter-results="false"
-          :min-chars="3"
-          :resolve-on-load="false"
-          :delay="300"
+          :loading="authorsLoading"
+          :show-options="canSearchAuthors && !authorsLoading"
           :searchable="true"
           :clear-on-select="true"
-          :options="loadPersons"
+          :options="authorOptions"
           label="label"
           :object="true"
+          @search-change="authorQuery = $event ?? ''"
         />
       </div>
 
@@ -484,7 +515,7 @@ const numericInputFilter = (input: string): boolean => {
           id="publication-type"
           v-model="filters.publication_type"
           mode="tags"
-          :options="loadPublicationTypes"
+          :options="publicationTypeOptions"
           :placeholder="$t('filter.publicationType')"
           :can-clear="true"
           :searchable="true"
@@ -551,6 +582,7 @@ const numericInputFilter = (input: string): boolean => {
     </div>
 
     <div class="results-toolbar">
+      <slot name="result-count" />
       <div class="sort-field">
         <label for="sort-by">{{ $t('filter.sort') }}</label>
         <Multiselect
@@ -562,7 +594,6 @@ const numericInputFilter = (input: string): boolean => {
           :can-clear="false" 
         />
       </div>
-      <slot name="result-count" />
       <slot name="result-actions" />
     </div>
   </form>
