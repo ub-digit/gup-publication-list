@@ -53,7 +53,9 @@ const navItems = computed(() =>
 
 const localeLabel = computed(() => (locale.value === 'sv' ? 'English' : 'Svenska'))
 
-const toggleLocale = () => setLocale(locale.value === 'sv' ? 'en' : 'sv')
+const toggleLocale = () => {
+  setLocale(locale.value === 'sv' ? 'en' : 'sv')
+}
 </script>
 
 <style scoped>

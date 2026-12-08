@@ -1,5 +1,6 @@
 export default defineEventHandler(async (event) => {
     const config = useRuntimeConfig(event)
+    const lang = getQuery(event).lang === 'en' ? 'en' : 'sv'
     console.log('Fetching series data from Elasticsearch...')
 
     const response = await fetch(`${config.elasticsearchUrl}/series/_search`, {
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
             value: hit._source.id
         }))
         .filter((series: { label?: string; value?: number }) => series.label && series.value != null)
-        .sort((a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label))
+        .sort((a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, lang))
         ?? []
 
     return series

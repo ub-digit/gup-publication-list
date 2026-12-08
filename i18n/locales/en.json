@@ -13,6 +13,7 @@
     "startYear": "Start year",
     "endYear": "End year",
     "authors": "Authors",
+    "authorNameUnavailable": "Author name unavailable",
     "publicationType": "Publication type",
     "faculty": "Faculty",
     "series": "Series (University of Gothenburg)",

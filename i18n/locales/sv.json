@@ -13,6 +13,7 @@
     "startYear": "Startår",
     "endYear": "Slutår",
     "authors": "Författare",
+    "authorNameUnavailable": "Författarnamn saknas",
     "publicationType": "Publikationstyp",
     "faculty": "Fakultet",
     "series": "Serie (GU)",

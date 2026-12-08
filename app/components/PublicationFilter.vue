@@ -9,14 +9,7 @@ const filters = defineModel<Filter>({ required: true })
 
 const { t, locale } = useI18n()
 
-const publicationTypes = ref<{ id: number; label_sv: string; label_en: string }[]>([])
-const publicationTypeOptions = computed(() => {
-  const language = locale.value
-  return publicationTypes.value.map(({ id, label_sv, label_en }) => ({
-    label: language === 'en' ? label_en || label_sv : label_sv || label_en,
-    value: id
-  })).sort((a, b) => a.label.localeCompare(b.label, language))
-})
+const publicationTypeOptions = ref<{ label: string; value: number }[]>([])
 
 const sortOptions = computed(() => [
   { label: t('filter.year'), value: 'year' },
@@ -31,19 +24,9 @@ const props = defineProps<{
 
 
 
-onMounted(async () => {
+onMounted(() => {
   if (!filters.value.sortBy) {
     filters.value.sortBy = 'year'
-  }
-
-  const requestId = ++institutionRequestId
-  const [availableInstitutions] = await Promise.all([
-    loadInstitutions(),
-    loadPublicationTypes()
-  ])
-
-  if (requestId === institutionRequestId && availableInstitutions) {
-    institutions.value = availableInstitutions
   }
 })
 
@@ -53,7 +36,7 @@ onMounted(async () => {
 
 const loadPersons = async (query: string): Promise<Person[]> => {
   try {
-    const response = await $fetch('/api/persons/persons', {
+    const response = await $fetch<Person[] | { data: Person[] }>('/api/persons/persons', {
       method: 'POST',
       headers: {
       'Content-Type': 'application/json'
@@ -62,7 +45,7 @@ const loadPersons = async (query: string): Promise<Person[]> => {
     })
 
 
-    const raw = response?.data ?? response ?? []
+    const raw = Array.isArray(response) ? response : response?.data ?? []
 
 
     const persons = raw.map((p: Person) => ({
@@ -90,13 +73,16 @@ const getPrimaryFullName = (names: { primary: boolean; full_name: string }[]): s
   return primary?.full_name ?? 'Unknown'
 }
 
-
-const loadFaculties = async (): Promise<{ label: string; value: string }[]> => {
+const facultyOptions = ref<{ label: string; value: number }[]>([])
+const loadFaculties = async (language: string): Promise<{ label: string; value: number }[]> => {
   try {
     const response = await $fetch('/api/publications/faculty', {
       method: 'GET',
       headers: {
       'Content-Type': 'application/json'
+      },
+      params: {
+        lang: language
       }
     })
 
@@ -107,13 +93,28 @@ const loadFaculties = async (): Promise<{ label: string; value: string }[]> => {
   }
 }
 
+watch(locale, async (language, _previousLanguage, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
 
-const loadSeries = async (): Promise<{ label: string; value: number }[]> => {
+  const options = await loadFaculties(language)
+  if (!stale) {
+    facultyOptions.value = options
+  }
+}, { immediate: true })
+
+
+const seriesOptions = ref<{ label: string; value: number }[]>([])
+
+const loadSeries = async (language: string): Promise<{ label: string; value: number }[]> => {
   try {
     const response = await $fetch('/api/publications/series', {
       method: 'GET',
       headers: {
-      'Content-Type': 'application/json'
+        'Content-Type': 'application/json'
+      },
+      params: {
+        lang: language
       }
     })
 
@@ -124,22 +125,47 @@ const loadSeries = async (): Promise<{ label: string; value: number }[]> => {
   }
 }
 
+watch(locale, async (language, _previousLanguage, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
 
-const loadPublicationTypes = async () => {
+  const options = await loadSeries(language)
+  if (!stale) {
+    seriesOptions.value = options
+  }
+}, { immediate: true })
+
+
+watch(locale, async (language, _previousLanguage, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+
   try {
-    publicationTypes.value = await $fetch('/api/publications/publicationtype', { retry: 0 })
+    const options = await $fetch('/api/publications/publicationtype', {
+      params: { lang: language },
+      retry: 0
+    })
+
+    if (!stale) {
+      publicationTypeOptions.value = options
+    }
   } catch (error) {
     console.error('Failed to load publication types:', error)
   }
-}
+}, { immediate: true })
 
 
-const loadProjects = async (): Promise<{ label: string; value: number }[]> => {
+const projectOptions = ref<{ label: string; value: number }[]>([])
+
+const loadProjects = async (language: string): Promise<{ label: string; value: number }[]> => {
   try {
     const response = await $fetch('/api/publications/projects', {
       method: 'GET',
       headers: {
       'Content-Type': 'application/json'
+      },
+      params: {
+        lang: language
       }
     })
 
@@ -150,8 +176,18 @@ const loadProjects = async (): Promise<{ label: string; value: number }[]> => {
   }
 }
 
+watch(locale, async (language, _previousLanguage, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
 
-const loadInstitutions = async (facultyId = filters.value.faculty_id) => {
+  const options = await loadProjects(language)
+  if (!stale) {
+    projectOptions.value = options
+  }
+}, { immediate: true })
+
+
+const loadInstitutions = async (facultyId: number | null, language: string) => {
   try {
     const response = await $fetch('/api/publications/institutions', {
       method: 'GET',
@@ -159,7 +195,8 @@ const loadInstitutions = async (facultyId = filters.value.faculty_id) => {
       'Content-Type': 'application/json'
       },
       params: {
-        parentId: facultyId || undefined
+        parentId: facultyId || undefined,
+        lang: language
       }
     })
 
@@ -238,16 +275,59 @@ watch(authorQuery, (query, _previousQuery, onCleanup) => {
 
 watch(authorOptions, () => authorsMultiselect.value?.setPointerFirst(), { flush: 'post' })
 
+const authorLabels = ref<Record<number, string | null>>({})
+const authorLookupFailed = ref(false)
+const authorIdsWithoutPerson = computed(() => {
+  const { selectedPersons, person_id } = filters.value
+  const selectedIds = new Set(selectedPersons.flatMap(person => person.gupPersonIds))
+  return person_id.filter(id => !selectedIds.has(id))
+})
+const authorNamesLoading = computed(() => !authorLookupFailed.value &&
+  authorIdsWithoutPerson.value.some(id => !(id in authorLabels.value))
+)
+
+onMounted(() => {
+  watch(authorIdsWithoutPerson, async (ids, _previousIds, onCleanup) => {
+    const missingIds = ids.filter(id => !(id in authorLabels.value))
+    if (!missingIds.length) return
+
+    authorLookupFailed.value = false
+    let stale = false
+    onCleanup(() => { stale = true })
+
+    try {
+      const labels = await $fetch<Record<number, string>>('/api/persons/persons', {
+        method: 'POST',
+        body: { person_ids: missingIds }
+      })
+      if (stale) return
+
+      for (const id of missingIds) {
+        authorLabels.value[id] = labels[id] ?? null
+      }
+    } catch (error) {
+      if (stale) return
+      authorLookupFailed.value = true
+      console.error('Failed to look up author names:', error)
+    }
+  }, { immediate: true })
+})
+
 const authorSelection = computed<AuthorOption[]>({
   get: () => {
-    const { selectedPersons, person_id } = filters.value
-    const selectedIds = new Set(selectedPersons.flatMap(person => person.gupPersonIds))
-    const pastedIds = person_id.filter(id => !selectedIds.has(id)).map(id => ({
-      label: String(id),
+    const pastedIds = authorIdsWithoutPerson.value.map(id => ({
+      // Multiselect keeps the selected object while its value stays the same.
+      get label() {
+        const label = authorLabels.value[id]
+        if (typeof label === 'string') return label
+        return label === null || authorLookupFailed.value
+          ? t('filter.authorNameUnavailable')
+          : ''
+      },
       value: -id,
       gupPersonIds: [id]
     }))
-    return [...selectedPersons, ...pastedIds]
+    return [...filters.value.selectedPersons, ...pastedIds]
   },
   set: (authors) => {
     filters.value.selectedPersons = authors.filter(author => 'names' in author)
@@ -275,7 +355,7 @@ watch(
 )
 
 const institutions = ref<{ label: string; value: string }[]>([])
-let institutionRequestId = 0
+let departmentsToValidate: string[] | undefined
 
 let changingFaculty = false
 const facultySelection = computed({
@@ -288,24 +368,29 @@ const facultySelection = computed({
 })
 
 watch(
-  () => filters.value.faculty_id,
-  async (facultyId) => {
-    const validateDepartments = changingFaculty
-    const selectedDepartments = filters.value.department_id
-    const requestId = ++institutionRequestId
-    const availableInstitutions = await loadInstitutions(facultyId)
+  [() => filters.value.faculty_id, locale],
+  async ([facultyId, language], [previousFacultyId], onCleanup) => {
+    if (facultyId !== previousFacultyId) {
+      departmentsToValidate = changingFaculty ? filters.value.department_id : undefined
+    }
 
-    if (requestId !== institutionRequestId || !availableInstitutions) return
+    let stale = false
+    onCleanup(() => { stale = true })
+    const availableInstitutions = await loadInstitutions(facultyId, language)
+
+    if (stale || !availableInstitutions) return
 
     institutions.value = availableInstitutions
-    if (!validateDepartments || selectedDepartments !== filters.value.department_id) return
+    const selectedDepartments = departmentsToValidate
+    departmentsToValidate = undefined
+    if (selectedDepartments !== filters.value.department_id) return
 
-    const availableIds = new Set(availableInstitutions.map(institution => String(institution.value)))
+    const availableIds = new Set(availableInstitutions.map(institution => institution.value))
     if (selectedDepartments.some(id => !availableIds.has(id))) {
       filters.value.department_id = []
     }
   },
-  { flush: 'sync' }
+  { immediate: true, flush: 'sync' }
 )
 
 // Filter function to only allow numeric input
@@ -319,6 +404,10 @@ const numericInputFilter = (input: string): boolean => {
 
 
 <style scoped>
+.author-field--loading :deep(.multiselect-tag) {
+  display: none;
+}
+
 .filters-form {
   max-width: 900px;
 }
@@ -489,7 +578,7 @@ const numericInputFilter = (input: string): boolean => {
 
     <!-- Row 2: Författare + Publikationstyp -->
     <div class="filters-row">
-      <div class="field author-field">
+      <div class="field author-field" :class="{ 'author-field--loading': authorNamesLoading }">
         <label for="authors">{{ $t('filter.authors') }}</label>
         <Multiselect
           id="authors"
@@ -498,7 +587,7 @@ const numericInputFilter = (input: string): boolean => {
           mode="tags"
           :placeholder="$t('filter.authors')"
           :filter-results="false"
-          :loading="authorsLoading"
+          :loading="authorsLoading || authorNamesLoading"
           :show-options="canSearchAuthors && !authorsLoading"
           :searchable="true"
           :clear-on-select="true"
@@ -529,7 +618,7 @@ const numericInputFilter = (input: string): boolean => {
         <Multiselect
           id="faculty"
           v-model="facultySelection"
-          :options="loadFaculties"
+          :options="facultyOptions"
           :placeholder="$t('filter.faculty')"
           :can-clear="true"
           :searchable="true"
@@ -543,7 +632,7 @@ const numericInputFilter = (input: string): boolean => {
           id="series"
           v-model="filters.serie_id"
           mode="tags"
-          :options="loadSeries"
+          :options="seriesOptions"
           :placeholder="$t('filter.series')"
           :can-clear="true"
           :searchable="true"
@@ -572,7 +661,7 @@ const numericInputFilter = (input: string): boolean => {
           id="project"
           v-model="filters.project_id"
           mode="tags"
-          :options="loadProjects"
+          :options="projectOptions"
           :placeholder="$t('filter.project')"
           :can-clear="true"
           :searchable="true"

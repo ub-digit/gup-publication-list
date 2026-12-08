@@ -4,7 +4,8 @@ type PublicationTypeSearchResponse = {
   }
 }
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  const lang = getQuery(event).lang === 'en' ? 'en' : 'sv'
   const elasticsearchUrl = process.env.NUXT_ELASTICSEARCH_URL?.trim()
   if (!elasticsearchUrl) {
     throw createError({
@@ -42,8 +43,12 @@ export default defineEventHandler(async () => {
     const { id, label_sv, label_en } = hit?._source ?? {}
     if (typeof id !== 'number' || !Number.isSafeInteger(id)) return []
 
-    const swedish = typeof label_sv === 'string' ? label_sv.trim() : ''
-    const english = typeof label_en === 'string' ? label_en.trim() : ''
-    return swedish || english ? [{ id, label_sv: swedish, label_en: english }] : []
-  })
+    const name = lang === 'en' ? label_en : label_sv
+    const label = typeof name === 'string' ? name.trim() : ''
+    if (!label) {
+      console.warn('Omitting publication type with missing localized label', { id, lang })
+      return []
+    }
+    return [{ label, value: id }]
+  }).sort((a, b) => a.label.localeCompare(b.label, lang))
 })

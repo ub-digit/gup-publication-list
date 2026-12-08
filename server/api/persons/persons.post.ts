@@ -1,8 +1,12 @@
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
-  const searchTerm = body.name
   const config = useRuntimeConfig(event)
 
+  if (body?.person_ids !== undefined) {
+    return lookupPersonLabels(config.elasticsearchUrl, body.person_ids)
+  }
+
+  const searchTerm = body.name
   console.log('Received search term:', searchTerm)
 
   const response = await fetch(`${config.elasticsearchUrl}/persons/_search`, {
@@ -105,6 +109,49 @@ export default defineEventHandler(async (event) => {
     .slice(0, 10)
     .map(({ person }) => person)
 })
+
+async function lookupPersonLabels(elasticsearchUrl: string, ids: unknown): Promise<Record<number, string>> {
+  if (!Array.isArray(ids) || !ids.every(id => Number.isSafeInteger(id) && id > 0)) {
+    throw createError({ statusCode: 400, statusMessage: 'person_ids must be an array of positive integers' })
+  }
+
+  const personIds = new Set<number>(ids)
+  if (!personIds.size) return {}
+
+  const response = await fetch(`${elasticsearchUrl}/persons/_search`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      size: personIds.size,
+      _source: ['names'],
+      query: { terms: { 'names.gup_person_id': [...personIds] } }
+    })
+  })
+
+  if (!response.ok) {
+    throw createError({ statusCode: response.status, statusMessage: `Elasticsearch error: ${response.statusText}` })
+  }
+
+  type PersonName = { gup_person_id?: number | string; primary?: boolean; full_name?: string }
+  const data: { hits: { hits: { _source: { names?: PersonName[] } }[] } } = await response.json()
+  const labels: Record<number, string> = {}
+
+  for (const { _source } of data.hits.hits) {
+    const names = _source.names ?? []
+    const primaryName = names.find(name => name.primary)
+    const label = typeof primaryName?.full_name === 'string' ? primaryName.full_name.trim() : ''
+    if (!label) continue
+
+    for (const name of names) {
+      const id = Number(name.gup_person_id)
+      if (personIds.has(id) && labels[id] === undefined) {
+        labels[id] = label
+      }
+    }
+  }
+
+  return labels
+}
 
 
 

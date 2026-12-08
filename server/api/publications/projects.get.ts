@@ -1,17 +1,23 @@
+type ProjectHit = {
+    _source: { id: number; label_sv?: unknown; label_en?: unknown }
+}
+
 export default defineEventHandler(async (event) => {
     const config = useRuntimeConfig(event)
-    console.log('Fetching project data from Elasticsearch...')
-
+    const lang = (getQuery(event).lang || 'sv') === 'sv' ? 'sv' : 'en'
+    const sortField = lang === 'sv' ? 'label_sv.keyword' : 'label_en.keyword'
     const response = await fetch(`${config.elasticsearchUrl}/projects/_search`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            size: 1000
+            size: 1000,
+            sort: [
+                    { [sortField]: { order: 'asc' } }
+             ]
         })
     })
-
     if (!response.ok) {
         throw createError({
             statusCode: response.status,
@@ -19,20 +25,15 @@ export default defineEventHandler(async (event) => {
         })
     }
 
-    const data = await response.json()
+    const data: { hits?: { hits?: ProjectHit[] } } = await response.json()
 
-    const projects = data.hits?.hits
-        ?.map((hit: any) => {
-            const project = hit._source
-
-            return {
-                label: project.title ?? project.name ?? project.project,
-                value: project.project_id ?? project.id
-            }
-        })
-        .filter((project: { label?: string; value?: number }) => project.label && project.value != null)
-        .sort((a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label))
-        ?? []
-
-    return projects
+    return data.hits?.hits?.flatMap(({ _source: project }) => {
+        const name = lang === 'sv' ? project.label_sv : project.label_en
+        const label = typeof name === 'string' ? name.trim() : ''
+        if (!label) {
+            console.warn('Omitting project with missing localized label', { id: project.id, lang })
+            return []
+        }
+        return [{ label, value: project.id }]
+    }) ?? []
 })

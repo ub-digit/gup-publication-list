@@ -1,9 +1,15 @@
+type DepartmentHit = {
+    _id: string
+    _source: { name_sv?: unknown; name_en?: unknown }
+}
+
 export default defineEventHandler(async (event) => {
 
     const config = useRuntimeConfig(event)
 
     const query = getQuery(event)
     const parentId = query.parentId as number | undefined
+    const lang = query.lang === 'en' ? 'en' : 'sv'
 
     const must: { term?: QueryTerm; terms?: { parent_id: string[] } }[] = [
         {
@@ -36,16 +42,27 @@ export default defineEventHandler(async (event) => {
         })
     })
 
-    const data = await response.json()
+    if (!response.ok) {
+        throw createError({
+            statusCode: response.status,
+            statusMessage: `Elasticsearch error: ${response.statusText}`
+        })
+    }
 
-    const institutions = data.hits?.hits?.map((hit: any) => ({
-        label: hit._source.name_en,
-        value: hit._id,
-        names: {
+    const data: { hits?: { hits?: DepartmentHit[] } } = await response.json()
+    const institutions = (data.hits?.hits ?? []).flatMap(hit => {
+        const names = {
             en: hit._source.name_en,
             sv: hit._source.name_sv
         }
-    })) || []
+        const name = names[lang]
+        const label = typeof name === 'string' ? name.trim() : ''
+        if (!label) {
+            console.warn('Omitting department with missing localized label', { id: hit._id, lang })
+            return []
+        }
+        return [{ label, value: hit._id, names }]
+    })
 
-    return institutions
+    return institutions.sort((a, b) => a.label.localeCompare(b.label, lang))
 })
