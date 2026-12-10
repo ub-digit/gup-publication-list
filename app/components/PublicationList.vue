@@ -21,7 +21,7 @@ useHead({
 
 <template>
   <div>
-    <h1 class="hej">Filtrera publikationslistan ddd</h1>
+    <h1 class="hej">Filtrera publikationslistan sda</h1>
 
     <!-- the filter component updates the whole object -->
     <PublicationFilter v-model="filter" />
@@ -35,16 +35,3 @@ useHead({
     </div>
   </div>
 </template>
-<style>
-.hej {
-  color: rgb(51, 51, 51);
-  font-family: "Open Sans", sans-serif;
-  font-size: 36px;
-  font-weight: 500;
-  line-height: 39.6px;
-  margin-bottom: 10px;
-  margin-left: 0px;
-  margin-right: 0px;
-  margin-top: 20px
-}
-</style>

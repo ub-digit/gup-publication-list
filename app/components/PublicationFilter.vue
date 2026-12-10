@@ -157,34 +157,13 @@ watch(locale, async (language, _previousLanguage, onCleanup) => {
 
 const projectOptions = ref<{ label: string; value: number }[]>([])
 
-const loadProjects = async (language: string): Promise<{ label: string; value: number }[]> => {
+onMounted(async () => {
   try {
-    const response = await $fetch('/api/publications/projects', {
-      method: 'GET',
-      headers: {
-      'Content-Type': 'application/json'
-      },
-      params: {
-        lang: language
-      }
-    })
-
-    return response || []
+    projectOptions.value = await $fetch('/api/publications/projects')
   } catch (error) {
     console.error('Failed to load projects:', error)
-    return []
   }
-}
-
-watch(locale, async (language, _previousLanguage, onCleanup) => {
-  let stale = false
-  onCleanup(() => { stale = true })
-
-  const options = await loadProjects(language)
-  if (!stale) {
-    projectOptions.value = options
-  }
-}, { immediate: true })
+})
 
 
 const loadInstitutions = async (facultyId: number | null, language: string) => {
