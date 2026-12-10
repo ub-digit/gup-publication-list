@@ -15,25 +15,81 @@ export default defineEventHandler(async (event) => {
     body: JSON.stringify({
       // Fetch a wider candidate set before excluding people without
       // publications; the UI still receives the best 10 results below.
+      // size: 100,
+      // query: {
+      //   bool: {
+      //     must: [{
+      //       multi_match: {
+      //         query: searchTerm,
+      //         fields: ['names.full_name^3', 'names.first_name^2', 'names.last_name^2'],
+      //         fuzziness: 'AUTO'
+      //       }
+      //     }],
+      //     should: [{
+      //       constant_score: {
+      //         filter: { term: { 'identifiers.code': 'X_ACCOUNT' } },
+      //         boost: 1000
+      //       }
+      //     }]
+      //   }
+      // },
+      // sort: [{ _score: 'desc' }]
       size: 100,
       query: {
-        bool: {
-          must: [{
-            multi_match: {
-              query: searchTerm,
-              fields: ['names.full_name^3', 'names.first_name^2', 'names.last_name^2'],
-              fuzziness: 'AUTO'
+        function_score: {
+          query: {
+            bool: {
+              must: {
+                query_string: {
+                  default_operator: "AND",
+                  fields: [
+                    "names.first_name",
+                    "names.last_name",
+                    "names.full_name",
+                    "identifiers.value"
+                  ],
+                  query: searchTerm
+                }
+              },
+              filter: [
+                {
+                  bool: {
+                    must_not: [
+                      { term: { deleted: true } }
+                    ]
+                  }
+                }
+              ]
             }
-          }],
-          should: [{
-            constant_score: {
-              filter: { term: { 'identifiers.code': 'X_ACCOUNT' } },
-              boost: 1000
+          },
+          functions: [
+            {
+              filter: {
+                nested: {
+                  path: "nested_identifiers",
+                  query: {
+                    term: { "nested_identifiers.code": "POP_ID" }
+                  }
+                }
+              },
+              weight: 30000
+            },
+            {
+              filter: {
+                nested: {
+                  path: "nested_identifiers",
+                  query: {
+                    term: { "nested_identifiers.code": "X_ACCOUNT" }
+                  }
+                }
+              },
+              weight: 200
             }
-          }]
+          ],
+          score_mode: "max",
+          boost_mode: "multiply"
         }
-      },
-      sort: [{ _score: 'desc' }]
+      }
     })
   })
 
