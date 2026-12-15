@@ -84,11 +84,7 @@
             rel="noopener noreferrer"
           >
             {{ link.url }}
-          </a>
-
-          <span v-if="link.is_oa" class="open-access">
-            ↗
-          </span>
+          </a><OpenAccessIcon v-if="link.is_oa" />
         </div>
       </div>
     </div>
@@ -434,11 +430,6 @@ h1 {
 
 .publication-link {
   margin-bottom: 3px;
-}
-
-.open-access {
-  margin-left: 3px;
-  color: #d66a00;
 }
 
 a {

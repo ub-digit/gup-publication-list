@@ -20,8 +20,13 @@ export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
   const resolvedFilter = await resolvePublicationFilter(filter, config.elasticsearchUrl)
   const body = buildPublicationQuery(resolvedFilter, { from, size: pageSize })
-  
 
+  if (getQuery(event).sort === 'updated_at') {
+    body.sort = [
+      { updated_at: { order: 'desc', missing: '_last', unmapped_type: 'date' } },
+      { id: { order: 'asc' } }
+    ]
+  }
 
   const response = await fetch(`${config.elasticsearchUrl}/publications/_search`, {
     method: 'POST',

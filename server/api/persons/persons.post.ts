@@ -1,159 +1,61 @@
+type PersonName = {
+  gup_person_id?: number | string
+  primary?: boolean
+  full_name?: string
+}
+
+type PersonDocument = {
+  names?: PersonName[]
+  identifiers?: { code?: string }[]
+}
+
+type SearchHits<Hit> = { hits: { hits: Hit[] } }
+
+type PersonHit = {
+  _source: PersonDocument
+  _score: number
+}
+
+type PublicationCountResponse = {
+  aggregations?: {
+    publications_by_person?: { buckets?: { key: string | number; doc_count: number }[] }
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
-  const config = useRuntimeConfig(event)
+  const { elasticsearchUrl } = useRuntimeConfig(event)
 
   if (body?.person_ids !== undefined) {
-    return lookupPersonLabels(config.elasticsearchUrl, body.person_ids)
+    return lookupPersonLabels(elasticsearchUrl, body.person_ids)
   }
 
-  const searchTerm = body.name
+  return searchPeople(elasticsearchUrl, body.name)
+})
+
+async function searchPeople(elasticsearchUrl: string, searchTerm: unknown) {
   console.log('Received search term:', searchTerm)
 
-  const response = await fetch(`${config.elasticsearchUrl}/persons/_search`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      // Fetch a wider candidate set before excluding people without
-      // publications; the UI still receives the best 10 results below.
-      // size: 100,
-      // query: {
-      //   bool: {
-      //     must: [{
-      //       multi_match: {
-      //         query: searchTerm,
-      //         fields: ['names.full_name^3', 'names.first_name^2', 'names.last_name^2'],
-      //         fuzziness: 'AUTO'
-      //       }
-      //     }],
-      //     should: [{
-      //       constant_score: {
-      //         filter: { term: { 'identifiers.code': 'X_ACCOUNT' } },
-      //         boost: 1000
-      //       }
-      //     }]
-      //   }
-      // },
-      // sort: [{ _score: 'desc' }]
-      size: 100,
-      query: {
-        function_score: {
-          query: {
-            bool: {
-              must: {
-                query_string: {
-                  default_operator: "AND",
-                  fields: [
-                    "names.first_name",
-                    "names.last_name",
-                    "names.full_name",
-                    "identifiers.value"
-                  ],
-                  query: searchTerm
-                }
-              },
-              filter: [
-                {
-                  bool: {
-                    must_not: [
-                      { term: { deleted: true } }
-                    ]
-                  }
-                }
-              ]
-            }
-          },
-          functions: [
-            {
-              filter: {
-                nested: {
-                  path: "nested_identifiers",
-                  query: {
-                    term: { "nested_identifiers.code": "POP_ID" }
-                  }
-                }
-              },
-              weight: 30000
-            },
-            {
-              filter: {
-                nested: {
-                  path: "nested_identifiers",
-                  query: {
-                    term: { "nested_identifiers.code": "X_ACCOUNT" }
-                  }
-                }
-              },
-              weight: 200
-            }
-          ],
-          score_mode: "max",
-          boost_mode: "multiply"
-        }
-      }
-    })
-  })
-
-  if (!response.ok) {
-    throw createError({ statusCode: response.status, statusMessage: `Elasticsearch error: ${response.statusText}` })
-  }
-
-  const data = await response.json()
-  const personHits = data.hits.hits as Array<{ _source: any; _score: number }>
-  const personIds = [...new Set(personHits.flatMap(hit =>
-    (hit._source.names || [])
-      .map((name: { gup_person_id?: number }) => Number(name.gup_person_id))
+  const candidates = await findPersonCandidates(elasticsearchUrl, searchTerm)
+  const personIds = [...new Set(candidates.flatMap(({ _source: person }) =>
+    (person.names || [])
+      .map(name => Number(name.gup_person_id))
       .filter(Number.isFinite)
   ))]
 
   if (personIds.length === 0) return []
 
-  // Count publications for all matched people in one request. People without
-  // GUP publications are excluded, and X_ACCOUNT identities rank first.
-  const publicationResponse = await fetch(`${config.elasticsearchUrl}/publications/_search`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      size: 0,
-      query: {
-        bool: {
-          filter: [
-            { term: { source: 'gup' } },
-            { terms: { 'authors.person.id': personIds } }
-          ]
-        }
-      },
-      aggs: {
-        publications_by_person: {
-          terms: { field: 'authors.person.id', size: personIds.length }
-        }
-      }
-    })
-  })
+  const publicationCounts = await countPublicationsByPerson(elasticsearchUrl, personIds)
 
-  if (!publicationResponse.ok) {
-    throw createError({
-      statusCode: publicationResponse.status,
-      statusMessage: `Elasticsearch error: ${publicationResponse.statusText}`
-    })
-  }
+  // Keep people with GUP publications and rank X_ACCOUNT identities first.
+  return candidates
+    .map(({ _source: person, _score: score }, index) => {
+      const publicationCount = (person.names || []).reduce((count, name) => {
+        return count + (publicationCounts.get(Number(name.gup_person_id)) || 0)
+      }, 0)
+      const hasXAccount = (person.identifiers || []).some(identifier => identifier.code === 'X_ACCOUNT')
 
-  const publicationData = await publicationResponse.json()
-  const publicationCounts = new Map(
-    (publicationData.aggregations?.publications_by_person?.buckets || [])
-      .map((bucket: { key: string | number; doc_count: number }) => [Number(bucket.key), bucket.doc_count])
-  )
-
-  return personHits
-    .map((hit, index) => {
-      const publicationCount = (hit._source.names || []).reduce(
-        (count: number, name: { gup_person_id?: number }) => count + (publicationCounts.get(Number(name.gup_person_id)) || 0),
-        0
-      )
-      const hasXAccount = (hit._source.identifiers || []).some(
-        (identifier: { code?: string }) => identifier.code === 'X_ACCOUNT'
-      )
-
-      return { person: hit._source, publicationCount, hasXAccount, score: hit._score, index }
+      return { person, publicationCount, hasXAccount, score, index }
     })
     .filter(result => result.publicationCount > 0)
     .sort((left, right) =>
@@ -164,7 +66,78 @@ export default defineEventHandler(async (event) => {
     )
     .slice(0, 10)
     .map(({ person }) => person)
-})
+}
+
+async function findPersonCandidates(elasticsearchUrl: string, searchTerm: unknown) {
+  const data = await searchIndex<SearchHits<PersonHit>>(elasticsearchUrl, 'persons', {
+    // Fetch extra candidates because some will be excluded for having no publications.
+    size: 100,
+    query: {
+      function_score: {
+        query: {
+          bool: {
+            must: {
+              query_string: {
+                default_operator: 'AND',
+                fields: ['names.first_name', 'names.last_name', 'names.full_name', 'identifiers.value'],
+                query: searchTerm
+              }
+            },
+            filter: [
+              { bool: { must_not: [{ term: { deleted: true } }] } }
+            ]
+          }
+        },
+        functions: [
+          {
+            filter: {
+              nested: {
+                path: 'nested_identifiers',
+                query: { term: { 'nested_identifiers.code': 'POP_ID' } }
+              }
+            },
+            weight: 30000
+          },
+          {
+            filter: {
+              nested: {
+                path: 'nested_identifiers',
+                query: { term: { 'nested_identifiers.code': 'X_ACCOUNT' } }
+              }
+            },
+            weight: 200
+          }
+        ],
+        score_mode: 'max',
+        boost_mode: 'multiply'
+      }
+    }
+  })
+
+  return data.hits.hits
+}
+
+async function countPublicationsByPerson(elasticsearchUrl: string, personIds: number[]) {
+  const data = await searchIndex<PublicationCountResponse>(elasticsearchUrl, 'publications', {
+    size: 0,
+    query: {
+      bool: {
+        filter: [
+          { term: { source: 'gup' } },
+          { terms: { 'authors.person.id': personIds } }
+        ]
+      }
+    },
+    aggs: {
+      publications_by_person: {
+        terms: { field: 'authors.person.id', size: personIds.length }
+      }
+    }
+  })
+
+  const buckets = data.aggregations?.publications_by_person?.buckets || []
+  return new Map(buckets.map(bucket => [Number(bucket.key), bucket.doc_count]))
+}
 
 async function lookupPersonLabels(elasticsearchUrl: string, ids: unknown): Promise<Record<number, string>> {
   if (!Array.isArray(ids) || !ids.every(id => Number.isSafeInteger(id) && id > 0)) {
@@ -174,26 +147,15 @@ async function lookupPersonLabels(elasticsearchUrl: string, ids: unknown): Promi
   const personIds = new Set<number>(ids)
   if (!personIds.size) return {}
 
-  const response = await fetch(`${elasticsearchUrl}/persons/_search`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      size: personIds.size,
-      _source: ['names'],
-      query: { terms: { 'names.gup_person_id': [...personIds] } }
-    })
+  const data = await searchIndex<SearchHits<{ _source: Pick<PersonDocument, 'names'> }>>(elasticsearchUrl, 'persons', {
+    size: personIds.size,
+    _source: ['names'],
+    query: { terms: { 'names.gup_person_id': [...personIds] } }
   })
-
-  if (!response.ok) {
-    throw createError({ statusCode: response.status, statusMessage: `Elasticsearch error: ${response.statusText}` })
-  }
-
-  type PersonName = { gup_person_id?: number | string; primary?: boolean; full_name?: string }
-  const data: { hits: { hits: { _source: { names?: PersonName[] } }[] } } = await response.json()
   const labels: Record<number, string> = {}
 
-  for (const { _source } of data.hits.hits) {
-    const names = _source.names ?? []
+  for (const { _source: person } of data.hits.hits) {
+    const names = person.names ?? []
     const primaryName = names.find(name => name.primary)
     const label = typeof primaryName?.full_name === 'string' ? primaryName.full_name.trim() : ''
     if (!label) continue
@@ -209,5 +171,16 @@ async function lookupPersonLabels(elasticsearchUrl: string, ids: unknown): Promi
   return labels
 }
 
+async function searchIndex<Result>(elasticsearchUrl: string, index: 'persons' | 'publications', query: Record<string, unknown>): Promise<Result> {
+  const response = await fetch(`${elasticsearchUrl}/${index}/_search`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(query)
+  })
 
+  if (!response.ok) {
+    throw createError({ statusCode: response.status, statusMessage: `Elasticsearch error: ${response.statusText}` })
+  }
 
+  return response.json()
+}
