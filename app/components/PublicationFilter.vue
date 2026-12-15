@@ -7,6 +7,16 @@ import Multiselect from '@vueform/multiselect'
 // Parent owns the filter object via v-model
 const filters = defineModel<Filter>({ required: true })
 
+const { t, locale } = useI18n()
+
+const publicationTypeOptions = ref<{ label: string; value: number }[]>([])
+
+const sortOptions = computed(() => [
+  { label: t('filter.year'), value: 'year' },
+  { label: t('filter.titleSort'), value: 'title' },
+  { label: t('filter.publicationType'), value: 'publication_type_id' }
+])
+
 // Props to receive the actual year range from the parent
 const props = defineProps<{
   yearRange?: { minYear: number; maxYear: number }
@@ -14,39 +24,37 @@ const props = defineProps<{
 
 
 
-onMounted(async () => {
-  await loadInstitutions()
-})  
+onMounted(() => {
+  if (!filters.value.sortBy) {
+    filters.value.sortBy = 'year'
+  }
+})
+
 
 // --- Load helpers -------------------------------------------------
 
 
 const loadPersons = async (query: string): Promise<Person[]> => {
-  if (!query || query.length < 3) return []
-
-
   try {
-    const response = await $fetch('/api/persons/persons', {
+    const response = await $fetch<Person[] | { data: Person[] }>('/api/persons/persons', {
       method: 'POST',
+      headers: {
+      'Content-Type': 'application/json'
+      },
       body: { name: query },
     })
 
 
-    const raw = response?.data ?? response ?? []
+    const raw = Array.isArray(response) ? response : response?.data ?? []
 
 
     const persons = raw.map((p: Person) => ({
-      //id: p.id,
-      //names: p.names,
+      ...p,
       label: getPrimaryFullName(p.names),
-      value: getGupPersonIds(p.names), // single value for Multiselect
+      value: p.id,
+      gupPersonIds: getGupPersonIds(p.names)
     }))
 
-    // alert('Loaded persons: ' + JSON.stringify(persons))
-
-
-    // Store loaded persons for later lookup
-    loadedPersons.value = persons
     return persons
   } catch (error) {
     console.error('Failed to load persons:', error)
@@ -65,11 +73,17 @@ const getPrimaryFullName = (names: { primary: boolean; full_name: string }[]): s
   return primary?.full_name ?? 'Unknown'
 }
 
-
-const loadFaculties = async (): Promise<{ label: string; value: string }[]> => {
+const facultyOptions = ref<{ label: string; value: number }[]>([])
+const loadFaculties = async (language: string): Promise<{ label: string; value: number }[]> => {
   try {
     const response = await $fetch('/api/publications/faculty', {
       method: 'GET',
+      headers: {
+      'Content-Type': 'application/json'
+      },
+      params: {
+        lang: language
+      }
     })
 
     return response || []
@@ -79,11 +93,29 @@ const loadFaculties = async (): Promise<{ label: string; value: string }[]> => {
   }
 }
 
+watch(locale, async (language, _previousLanguage, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
 
-const loadSeries = async (): Promise<{ label: string; value: number }[]> => {
+  const options = await loadFaculties(language)
+  if (!stale) {
+    facultyOptions.value = options
+  }
+}, { immediate: true })
+
+
+const seriesOptions = ref<{ label: string; value: number }[]>([])
+
+const loadSeries = async (language: string): Promise<{ label: string; value: number }[]> => {
   try {
     const response = await $fetch('/api/publications/series', {
       method: 'GET',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      params: {
+        lang: language
+      }
     })
 
     return response || []
@@ -93,34 +125,64 @@ const loadSeries = async (): Promise<{ label: string; value: number }[]> => {
   }
 }
 
+watch(locale, async (language, _previousLanguage, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
 
-const loadProjects = async (): Promise<{ label: string; value: number }[]> => {
+  const options = await loadSeries(language)
+  if (!stale) {
+    seriesOptions.value = options
+  }
+}, { immediate: true })
+
+
+watch(locale, async (language, _previousLanguage, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+
   try {
-    const response = await $fetch('/api/publications/projects', {
+    const options = await $fetch('/api/publications/publicationtype', {
+      params: { lang: language },
+      retry: 0
+    })
+
+    if (!stale) {
+      publicationTypeOptions.value = options
+    }
+  } catch (error) {
+    console.error('Failed to load publication types:', error)
+  }
+}, { immediate: true })
+
+
+const projectOptions = ref<{ label: string; value: number }[]>([])
+
+onMounted(async () => {
+  try {
+    projectOptions.value = await $fetch('/api/publications/projects')
+  } catch (error) {
+    console.error('Failed to load projects:', error)
+  }
+})
+
+
+const loadInstitutions = async (facultyId: number | null, language: string) => {
+  try {
+    const response = await $fetch('/api/publications/institutions', {
       method: 'GET',
+      headers: {
+      'Content-Type': 'application/json'
+      },
+      params: {
+        parentId: facultyId || undefined,
+        lang: language
+      }
     })
 
     return response || []
   } catch (error) {
-    console.error('Failed to load projects:', error)
-    return []
-  }
-}
-
-
-const loadInstitutions = async () => {
-  try {
-    const response = await $fetch('/api/publications/institutions', {
-      method: 'GET',
-      params: {
-        parentId: filters.value.facultyId || undefined
-      }
-    })
-
-    institutions.value = response || []
-  } catch (error) {
     console.error('Failed to load institutions:', error)
-    institutions.value = []
+    return null
   }
 }
 
@@ -145,65 +207,169 @@ const yearOptions = computed(() => {
 
 // Dynamic year options based on selected values
 const startYearOptions = computed(() => {
-  if (!filters.value.endYear) return yearOptions.value
-  return yearOptions.value.filter(year => year <= filters.value.endYear)
+  if (!filters.value.end_year) return yearOptions.value
+  return yearOptions.value.filter(year => year <= filters.value.end_year)
 })
 
 const endYearOptions = computed(() => {
-  if (!filters.value.startYear) return yearOptions.value
-  return yearOptions.value.filter(year => year >= filters.value.startYear)
+  if (!filters.value.start_year) return yearOptions.value
+  return yearOptions.value.filter(year => year >= filters.value.start_year)
 })
 
 
-// Keep track of loaded persons for gupPersonIds lookup
-const loadedPersons = ref<Person[]>([])
+const peerReviewed = computed({
+  get: () => filters.value.ref_value === 'ISREF',
+  set: (checked: boolean) => {
+    filters.value.ref_value = checked ? 'ISREF' : null
+  }
+})
 
+type AuthorOption = Person | { label: string; value: number; gupPersonIds: number[] }
 
+const authorsMultiselect = ref<InstanceType<typeof Multiselect> | null>(null)
+const authorQuery = ref('')
+const authorOptions = ref<Person[]>([])
+const authorsLoading = ref(false)
+const canSearchAuthors = computed(() => authorQuery.value.length >= 3)
 
-// Keep gupPersonIds in sync with selectedPersons
-watch(
-  () => filters.value.selectedPersons,
-  (persons) => {
-    // Find the loaded persons that match the selected IDs and extract their gupPersonIds
-    const selectedGupPersonIds: number[] = []
-    persons.forEach(person => {
-      const loadedPerson = loadedPersons.value.find(p => p.id === person.id)
-      if (loadedPerson && loadedPerson.gupPersonIds) {
-        selectedGupPersonIds.push(...loadedPerson.gupPersonIds)
-      }
-    })
-    filters.value.gupPersonIds = selectedGupPersonIds.filter(Boolean)
-  },
-  { deep: true }
+watch(authorQuery, (query, _previousQuery, onCleanup) => {
+  authorOptions.value = []
+  authorsLoading.value = canSearchAuthors.value
+  if (!canSearchAuthors.value) return
+
+  let current = true
+  const timer = setTimeout(async () => {
+    const persons = await loadPersons(query)
+    if (!current) return
+
+    authorOptions.value = persons
+    authorsLoading.value = false
+  }, 300)
+
+  onCleanup(() => {
+    current = false
+    clearTimeout(timer)
+  })
+})
+
+watch(authorOptions, () => authorsMultiselect.value?.setPointerFirst(), { flush: 'post' })
+
+const authorLabels = ref<Record<number, string | null>>({})
+const authorLookupFailed = ref(false)
+const authorIdsWithoutPerson = computed(() => {
+  const { selectedPersons, person_id } = filters.value
+  const selectedIds = new Set(selectedPersons.flatMap(person => person.gupPersonIds))
+  return person_id.filter(id => !selectedIds.has(id))
+})
+const authorNamesLoading = computed(() => !authorLookupFailed.value &&
+  authorIdsWithoutPerson.value.some(id => !(id in authorLabels.value))
 )
+
+onMounted(() => {
+  watch(authorIdsWithoutPerson, async (ids, _previousIds, onCleanup) => {
+    const missingIds = ids.filter(id => !(id in authorLabels.value))
+    if (!missingIds.length) return
+
+    authorLookupFailed.value = false
+    let stale = false
+    onCleanup(() => { stale = true })
+
+    try {
+      const labels = await $fetch<Record<number, string>>('/api/persons/persons', {
+        method: 'POST',
+        body: { person_ids: missingIds }
+      })
+      if (stale) return
+
+      for (const id of missingIds) {
+        authorLabels.value[id] = labels[id] ?? null
+      }
+    } catch (error) {
+      if (stale) return
+      authorLookupFailed.value = true
+      console.error('Failed to look up author names:', error)
+    }
+  }, { immediate: true })
+})
+
+const authorSelection = computed<AuthorOption[]>({
+  get: () => {
+    const pastedIds = authorIdsWithoutPerson.value.map(id => ({
+      // Multiselect keeps the selected object while its value stays the same.
+      get label() {
+        const label = authorLabels.value[id]
+        if (typeof label === 'string') return label
+        return label === null || authorLookupFailed.value
+          ? t('filter.authorNameUnavailable')
+          : ''
+      },
+      value: -id,
+      gupPersonIds: [id]
+    }))
+    return [...filters.value.selectedPersons, ...pastedIds]
+  },
+  set: (authors) => {
+    filters.value.selectedPersons = authors.filter(author => 'names' in author)
+    filters.value.person_id = [...new Set(authors.flatMap(author => author.gupPersonIds))]
+  }
+})
 
 // Watch for changes in startYear and endYear to maintain proper filtering
 watch(
-  () => filters.value.startYear,
+  () => filters.value.start_year,
   (newStartYear) => {
-    if (newStartYear && filters.value.endYear && newStartYear > filters.value.endYear) {
-      filters.value.endYear = null as any
+    if (newStartYear && filters.value.end_year && newStartYear > filters.value.end_year) {
+      filters.value.end_year = null
     }
   }
 )
 
 watch(
-  () => filters.value.endYear,
+  () => filters.value.end_year,
   (newEndYear) => {
-    if (newEndYear && filters.value.startYear && newEndYear < filters.value.startYear) {
-      filters.value.startYear = null as any
+    if (newEndYear && filters.value.start_year && newEndYear < filters.value.start_year) {
+      filters.value.start_year = null
     }
   }
 )
 
 const institutions = ref<{ label: string; value: string }[]>([])
+let departmentsToValidate: string[] | undefined
+
+let changingFaculty = false
+const facultySelection = computed({
+  get: () => filters.value.faculty_id,
+  set: (facultyId: number | null) => {
+    changingFaculty = true
+    filters.value.faculty_id = facultyId
+    changingFaculty = false
+  }
+})
 
 watch(
-  () => filters.value.facultyId,
-  async () => {
-    await loadInstitutions()
+  [() => filters.value.faculty_id, locale],
+  async ([facultyId, language], [previousFacultyId], onCleanup) => {
+    if (facultyId !== previousFacultyId) {
+      departmentsToValidate = changingFaculty ? filters.value.department_id : undefined
+    }
+
+    let stale = false
+    onCleanup(() => { stale = true })
+    const availableInstitutions = await loadInstitutions(facultyId, language)
+
+    if (stale || !availableInstitutions) return
+
+    institutions.value = availableInstitutions
+    const selectedDepartments = departmentsToValidate
+    departmentsToValidate = undefined
+    if (selectedDepartments !== filters.value.department_id) return
+
+    const availableIds = new Set(availableInstitutions.map(institution => institution.value))
+    if (selectedDepartments.some(id => !availableIds.has(id))) {
+      filters.value.department_id = []
+    }
   },
-  { deep: true }
+  { immediate: true, flush: 'sync' }
 )
 
 // Filter function to only allow numeric input
@@ -217,6 +383,10 @@ const numericInputFilter = (input: string): boolean => {
 
 
 <style scoped>
+.author-field--loading :deep(.multiselect-tag) {
+  display: none;
+}
+
 .filters-form {
   max-width: 900px;
 }
@@ -247,11 +417,15 @@ const numericInputFilter = (input: string): boolean => {
   min-width: 160px;
 }
 
-.field label {
-  font-size: 0.9rem;
-  font-weight: 500;
-  margin-bottom: 0.35rem;
+.filters-form label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
   color: #333;
+}
+
+.field label {
+  margin-bottom: 5px;
 }
 
 .field .multiselect {
@@ -269,8 +443,6 @@ const numericInputFilter = (input: string): boolean => {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.9rem;
-  color: #333;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -285,23 +457,64 @@ const numericInputFilter = (input: string): boolean => {
   flex: 1;
   min-width: 220px;
 }
+
+.results-toolbar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 16px;
+  margin: 24px 0;
+}
+
+.results-toolbar > :slotted(.result-count) {
+  grid-column: 1 / -1;
+}
+
+.sort-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sort-field .multiselect { width: 144px; min-width: 0; margin: 0; }
+
+.field .multiselect:focus-within, .sort-field .multiselect:focus-within { outline: 3px solid #b04d00; outline-offset: 3px; }
+
+@media (max-width: 767px) {
+  .results-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .sort-field .multiselect { min-height: 44px; font-size: 16px; }
+  .filters-row, .year-group { display: flex; flex-direction: column; gap: 16px; }
+  .year-group, .field, .author-field, .pubtype-field { width: 100%; min-width: 0; }
+  .filters-form label { font-size: 16px; }
+  .field .multiselect { min-width: 0; min-height: 44px; font-size: 16px; --ms-tag-font-size: 1rem; }
+  .checkboxes { padding-top: 0; gap: 0; }
+  .checkbox-label { white-space: normal; min-height: 44px; }
+  .checkbox-label input { flex-shrink: 0; }
+  .field :deep(.multiselect-clear) { min-width: 44px; min-height: 44px; justify-content: center; }
+  .field :deep(.multiselect-search) { font-size: 16px; }
+  .field :deep(.multiselect-tag) { max-width: 100%; white-space: normal; }
+  .field :deep(.multiselect-tag-wrapper) { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+  .field :deep(.multiselect-tag-remove) { flex-shrink: 0; min-width: 44px; min-height: 44px; }
+  .field :deep(.multiselect-option) { white-space: normal; overflow-wrap: anywhere; min-height: 44px; }
+  .field :deep(.multiselect-single-label), .field :deep(.multiselect-placeholder) { min-width: 0; }
+}
 </style>
 
 
 <template>
   <form class="filters-form" @submit.prevent>
-    <h2 class="filters-title">Filtrera publikationslistan</h2>
 
     <!-- Row 1: Startår + Slutår + checkboxes -->
     <div class="filters-row">
       <div class="year-group">
         <div class="field">
-          <label for="start-year">Startår</label>
+          <label for="start-year">{{ $t('filter.startYear') }}</label>
           <Multiselect
             id="start-year"
-            v-model="filters.startYear"
+            v-model="filters.start_year"
             :options="startYearOptions"
-            placeholder="Startår"
+            :placeholder="$t('filter.startYear')"
             :can-clear="true"
             :searchable="true"
             :create-option="true"
@@ -311,12 +524,12 @@ const numericInputFilter = (input: string): boolean => {
         </div>
 
         <div class="field">
-          <label for="end-year">Slutår</label>
+          <label for="end-year">{{ $t('filter.endYear') }}</label>
           <Multiselect
             id="end-year"
-            v-model="filters.endYear"
+            v-model="filters.end_year"
             :options="endYearOptions"
-            placeholder="Slutår"
+            :placeholder="$t('filter.endYear')"
             :can-clear="true"
             :searchable="true"
             :create-option="true"
@@ -328,46 +541,50 @@ const numericInputFilter = (input: string): boolean => {
 
       <div class="checkboxes">
         <label class="checkbox-label">
-          <input type="checkbox" v-model="filters.peerReviewed" id="peer-reviewed" />
-          Endast refereegranskade publikationer
+          <input type="checkbox" v-model="peerReviewed" id="peer-reviewed" />
+          {{ $t('filter.peerReviewed') }}
         </label>
          <label class="checkbox-label">
-          <input type="checkbox" v-model="filters.artisticWorkOnly" id="is-oa" />
-          Endast konstnärligt arbete
+          <input type="checkbox" v-model="filters.only_artistic" id="artistic-work" />
+          {{ $t('filter.artisticOnly') }}
         </label>
         <label class="checkbox-label">
           <input type="checkbox" v-model="filters.isOa" id="is-oa" />
-          Open access
+          {{ $t('filter.openAccess') }}
         </label>
       </div>
     </div>
 
     <!-- Row 2: Författare + Publikationstyp -->
     <div class="filters-row">
-      <div class="field author-field">
-        <label>Författare</label>
+      <div class="field author-field" :class="{ 'author-field--loading': authorNamesLoading }">
+        <label for="authors">{{ $t('filter.authors') }}</label>
         <Multiselect
-          v-model="filters.selectedPersons"
+          id="authors"
+          ref="authorsMultiselect"
+          v-model="authorSelection"
           mode="tags"
-          placeholder="Författare"
+          :placeholder="$t('filter.authors')"
           :filter-results="false"
-          :min-chars="3"
-          :resolve-on-load="false"
-          :delay="300"
+          :loading="authorsLoading || authorNamesLoading"
+          :show-options="canSearchAuthors && !authorsLoading"
           :searchable="true"
           :clear-on-select="true"
-          :options="loadPersons"
+          :options="authorOptions"
           label="label"
+          :object="true"
+          @search-change="authorQuery = $event ?? ''"
         />
       </div>
 
       <div class="field pubtype-field">
-        <label for="publication-type">Publikationstyp</label>
+        <label for="publication-type">{{ $t('filter.publicationType') }}</label>
         <Multiselect
           id="publication-type"
-          v-model="filters.publicationTypeIds"
-          :options="[]"
-          placeholder="Publikationstyp"
+          v-model="filters.publication_type"
+          mode="tags"
+          :options="publicationTypeOptions"
+          :placeholder="$t('filter.publicationType')"
           :can-clear="true"
           :searchable="true"
         />
@@ -376,12 +593,12 @@ const numericInputFilter = (input: string): boolean => {
 
     <div class="filters-row">
        <div class="field pubtype-field">
-        <label for="faculty">Fakultet</label>
+        <label for="faculty">{{ $t('filter.faculty') }}</label>
         <Multiselect
           id="faculty"
-          v-model="filters.facultyId"
-          :options="loadFaculties"
-          placeholder="Fakultet"
+          v-model="facultySelection"
+          :options="facultyOptions"
+          :placeholder="$t('filter.faculty')"
           :can-clear="true"
           :searchable="true"
           :clear-on-select="true"
@@ -389,12 +606,13 @@ const numericInputFilter = (input: string): boolean => {
       </div>
       
        <div class="field author-field">
-        <label for="series">Serie (Gu)</label>
+        <label for="series">{{ $t('filter.series') }}</label>
         <Multiselect
           id="series"
-          v-model="filters.seriesIds"
-          :options="loadSeries"
-          placeholder="Serie (Gu)"
+          v-model="filters.serie_id"
+          mode="tags"
+          :options="seriesOptions"
+          :placeholder="$t('filter.series')"
           :can-clear="true"
           :searchable="true"
         />
@@ -403,29 +621,48 @@ const numericInputFilter = (input: string): boolean => {
 
     <div class="filters-row">
      <div class="field author-field">
-        <label for="institution">Institution</label>
+        <label for="institution">{{ $t('filter.institution') }}</label>
         <Multiselect
           id="institution"
-          v-model="filters.institutionIds"
+          v-model="filters.department_id"
+          mode="tags"
           :options="institutions"
-          placeholder="Institution"
+          :allow-absent="true"
+          :placeholder="$t('filter.institution')"
           :can-clear="true"
           :searchable="true"
         />
       </div>
 
       <div class="field pubtype-field">
-        <label for="project">Projekt (EU-finansierat)</label>
+        <label for="project">{{ $t('filter.project') }}</label>
         <Multiselect
           id="project"
-          v-model="filters.projectIds"
-          :options="loadProjects"
-          placeholder="Projekt (EU-finansierat)"
+          v-model="filters.project_id"
+          mode="tags"
+          :options="projectOptions"
+          :placeholder="$t('filter.project')"
           :can-clear="true"
           :searchable="true"
           :clear-on-select="true"
         />
       </div>
+    </div>
+
+    <div class="results-toolbar">
+      <slot name="result-count" />
+      <div class="sort-field">
+        <label for="sort-by">{{ $t('filter.sort') }}</label>
+        <Multiselect
+          id="sort-by"
+          v-model="filters.sortBy"
+          :options="sortOptions"
+          :searchable="false"
+          :allow-empty="false"
+          :can-clear="false" 
+        />
+      </div>
+      <slot name="result-actions" />
     </div>
   </form>
 </template>

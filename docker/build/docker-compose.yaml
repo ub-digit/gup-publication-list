@@ -1,0 +1,7 @@
+services:
+  publ-ist:
+    image: docker.ub.gu.se/gup-publication-list:${GIT_REVISION:-local}${PLATFORM:-}
+    pull_policy: build
+    build:
+      context: ../..
+      dockerfile: docker/build/pub-list/dockerfile

@@ -1,0 +1,71 @@
+{
+  "nav": {
+    "publications": "Publications",
+    "review": "Review",
+    "statistics": "Statistics",
+    "lists": "Publication lists",
+    "mainMenu": "Main menu",
+    "openMenu": "Menu",
+    "closeMenu": "Close"
+  },
+  "filter": {
+    "title": "Filter publication list",
+    "startYear": "Start year",
+    "endYear": "End year",
+    "authors": "Authors",
+    "authorNameUnavailable": "Author name unavailable",
+    "publicationType": "Publication type",
+    "faculty": "Faculty",
+    "series": "Series (University of Gothenburg)",
+    "institution": "Department",
+    "project": "Project (EU-funded)",
+    "sort": "Sort by",
+    "peerReviewed": "Peer-reviewed publications only",
+    "artisticOnly": "Artistic work only",
+    "openAccess": "Open access",
+    "year": "Year",
+    "titleSort": "Title"
+  },
+  "publication": {
+    "manage": "Manage (login required)",
+    "authors": "Authors",
+    "publicationType": "Publication type",
+    "publicationYear": "Publication year",
+    "publishedIn": "Published in",
+    "abstract": "Abstract",
+    "links": "Links",
+    "subjectTerms": "Subject terms",
+    "keywords": "Keywords",
+    "language": "Language",
+    "project": "Project",
+    "publisher": "Publisher",
+    "additionalInformation": "Additional information",
+    "publicationId": "Publication ID",
+    "identifiers": "Identifiers",
+    "artisticWork": "Artistic work",
+    "languages": {
+      "en": "English",
+      "sv": "Swedish",
+      "da": "Danish",
+      "no": "Norwegian",
+      "fi": "Finnish",
+      "de": "German",
+      "fr": "French",
+      "es": "Spanish"
+    }
+  },
+  "results": {
+    "title": "Filter publications",
+    "loading": "Loading publications…",
+    "loadError": "Could not load publications: {message}",
+    "count": "Number of publications: {total}",
+    "previous": "Previous",
+    "next": "Next",
+    "pagination": "Pagination",
+    "pageStatus": "Page {page} of {total}",
+    "download": "Download results (.ris) (max 10000)",
+    "downloading": "Preparing download…",
+    "downloadError": "Could not download the results. Please try again.",
+    "downloadLimited": "The results contain more than 10,000 publications. The first 10,000 in the selected sort order have been exported."
+  }
+}

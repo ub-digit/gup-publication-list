@@ -1,27 +1,31 @@
 <template>
   <div class="publication-item">
-    <NuxtLink :to="`/publications/${publication.id}`" class="publication-link">
-      <h2>{{ publication.title }}</h2>
+    <NuxtLink :to="`/publication/${stripIdFromGup(publication.id)}`" class="publication-link">
+      <h2>
+        {{ publication.title }}<OpenAccessIcon v-if="hasOpenAccess" />
+      </h2>
     </NuxtLink>
 
     <p class="meta-row">
-      <span class="label">Författare:</span>
+      <span class="label">{{ $t('publication.authors') }}:</span>
       {{ authorNames }}
     </p>
 
     <p v-if="publication.publication_type_label" class="meta-row">
-      <span class="label">Publikationstyp:</span>
+      <span class="label">{{ $t('publication.publicationType') }}:</span>
       {{ publication.publication_type_label }}
     </p>
 
     <p v-if="publication.pubyear" class="meta-row">
-      <span class="label">Publikationsår:</span>
+      <span class="label">{{ $t('publication.publicationYear') }}:</span>
       {{ publication.pubyear }}
     </p>
   </div>
 </template>
 
 <script setup lang="ts">
+import type { PublicationLink } from '#shared/types/publicationLink'
+
 const props = defineProps<{
   publication: {
     id: string
@@ -30,9 +34,16 @@ const props = defineProps<{
       person: Array<{ id: string; first_name: string; last_name: string }>
     }>
     publication_type_label?: string
+    publication_links?: PublicationLink[]
     pubyear?: string | number
   }
 }>()
+
+const stripIdFromGup = (gupId: string) => gupId.replace(/^gup_/, '')
+
+const hasOpenAccess = computed(() =>
+  props.publication.publication_links?.some(link => link.is_oa === true) ?? false
+)
 
 const authorNames = computed(() =>
   props.publication.authors
@@ -52,19 +63,20 @@ const authorNames = computed(() =>
 }
 
 .publication-link {
-  text-decoration: none;
+  background-color: transparent;
+  color: #025da6;
+  font: 400 24px/26.4px 'Open Sans', sans-serif;
+  list-style: none outside;
+  text-decoration: none solid currentColor auto;
 }
 
 .publication-link h2 {
   margin: 0 0 12px;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: #2b6cb0;
+  font: inherit;
 }
 
 .publication-link:hover h2 {
-  text-decoration: underline;
+  text-decoration-line: underline;
 }
 
 .meta-row {
@@ -77,4 +89,6 @@ const authorNames = computed(() =>
   font-weight: 700;
   margin-right: 4px;
 }
+
+.publication-item { min-width: 0; overflow-wrap: anywhere; }
 </style>

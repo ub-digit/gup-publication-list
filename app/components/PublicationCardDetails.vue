@@ -1,18 +1,23 @@
 <template>
   <div class="publication">
+    <div v-if="manageUrl" class="publication-actions">
+      <a :href="manageUrl" class="manage-link">
+        <span aria-hidden="true">🔒</span> {{ $t('publication.manage') }}
+      </a>
+    </div>
     <h1>{{ publication.title }}</h1>
 
     <div class="publication-type">
       {{ publication.publication_type_label }}
 
       <span v-if="publication.artistic_basis">
-        (Inom konstnärligt arbete)
+        ({{ $t('publication.artisticWork') }})
       </span>
     </div>
 
     <!-- Authors -->
     <div v-if="authors.length" class="meta-row">
-      <div class="label">Författare</div>
+      <div class="label">{{ $t('publication.authors') }}</div>
 
       <div class="value">
         <div
@@ -38,7 +43,7 @@
 
     <!-- Publication year -->
     <div v-if="publication.pubyear" class="meta-row">
-      <div class="label">Publikationsår</div>
+      <div class="label">{{ $t('publication.publicationYear') }}</div>
 
       <div class="value">
         {{ publication.pubyear }}
@@ -47,7 +52,7 @@
 
     <!-- Published in -->
     <div v-if="publishedIn" class="meta-row">
-      <div class="label">Publicerad i</div>
+      <div class="label">{{ $t('publication.publishedIn') }}</div>
 
       <div class="value">
         {{ publishedIn }}
@@ -56,7 +61,7 @@
 
     <!-- Abstract -->
     <div v-if="publication.abstract" class="meta-row">
-      <div class="label">Sammanfattning</div>
+      <div class="label">{{ $t('publication.abstract') }}</div>
 
       <div class="value abstract">
         {{ publication.abstract }}
@@ -65,7 +70,7 @@
 
     <!-- Links -->
     <div v-if="publication.publication_links?.length" class="meta-row">
-      <div class="label">Länkar</div>
+      <div class="label">{{ $t('publication.links') }}</div>
 
       <div class="value">
         <div
@@ -79,11 +84,7 @@
             rel="noopener noreferrer"
           >
             {{ link.url }}
-          </a>
-
-          <span v-if="link.is_oa" class="open-access">
-            ↗
-          </span>
+          </a><OpenAccessIcon v-if="link.is_oa" />
         </div>
       </div>
     </div>
@@ -108,7 +109,7 @@
 
     <!-- Categories -->
     <div v-if="categories.length" class="meta-row">
-      <div class="label">Ämnesord</div>
+      <div class="label">{{ $t('publication.subjectTerms') }}</div>
 
       <div class="value">
         <div
@@ -122,7 +123,7 @@
 
     <!-- Keywords -->
     <div v-if="publication.keywords" class="meta-row">
-      <div class="label">Nyckelord</div>
+      <div class="label">{{ $t('publication.keywords') }}</div>
 
       <div class="value">
         {{ publication.keywords }}
@@ -131,7 +132,7 @@
 
     <!-- Language -->
     <div v-if="languageLabel" class="meta-row">
-      <div class="label">Språk</div>
+      <div class="label">{{ $t('publication.language') }}</div>
 
       <div class="value">
         {{ languageLabel }}
@@ -140,7 +141,7 @@
 
     <!-- Project -->
     <div v-if="project" class="meta-row">
-      <div class="label">Projekt</div>
+      <div class="label">{{ $t('publication.project') }}</div>
 
       <div class="value">
         {{ project }}
@@ -149,7 +150,7 @@
 
     <!-- Publisher -->
     <div v-if="publication.publisher" class="meta-row">
-      <div class="label">Förlag</div>
+      <div class="label">{{ $t('publication.publisher') }}</div>
 
       <div class="value">
         {{ publication.publisher }}
@@ -158,7 +159,7 @@
 
     <!-- Additional information -->
     <div v-if="additionalInformation" class="meta-row">
-      <div class="label">Ytterligare information</div>
+      <div class="label">{{ $t('publication.additionalInformation') }}</div>
 
       <div class="value">
         {{ additionalInformation }}
@@ -167,7 +168,7 @@
 
     <!-- Publication ID -->
     <div class="meta-row">
-      <div class="label">Publikations-ID</div>
+      <div class="label">{{ $t('publication.publicationId') }}</div>
 
       <div class="value">
         {{ publication.publication_id }}
@@ -179,7 +180,7 @@
       v-if="publication.publication_identifiers?.length"
       class="meta-row"
     >
-      <div class="label">Identifikatorer</div>
+      <div class="label">{{ $t('publication.identifiers') }}</div>
 
       <div class="value">
         <div
@@ -232,6 +233,14 @@ import type { Publication } from '~/shared/types/publication'
 const props = defineProps<{
   publication: Publication
 }>()
+
+const { t } = useI18n()
+const gupUrl = useState<string>('gup-url')
+const manageUrl = computed(() => {
+  const base = gupUrl.value?.replace(/\/+$/, '')
+  const id = String(props.publication.id || props.publication.publication_id || '').replace(/^gup_/, '')
+  return base && id ? `${base}/publications/show/${encodeURIComponent(id)}` : null
+})
 
 /*
  * Authors must be displayed according to their position,
@@ -327,23 +336,26 @@ const additionalInformation = ref<string | null>(null)
 // additionalInformation.value = additionalInformationData...
 
 const languageLabel = computed(() => {
-  const languages: Record<string, string> = {
-    en: 'Engelska',
-    sv: 'Svenska',
-    da: 'Danska',
-    no: 'Norska',
-    fi: 'Finska',
-    de: 'Tyska',
-    fr: 'Franska',
-    es: 'Spanska'
-  }
-
-  return languages[props.publication.publanguage]
-    ?? props.publication.publanguage
+  const language = props.publication.publanguage
+  return t(`publication.languages.${language}`, language)
 })
 </script>
 
 <style scoped>
+.publication-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.manage-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 14px;
+}
+
 .publication {
   max-width: 1000px;
   padding: 20px 0 40px;
@@ -420,11 +432,6 @@ h1 {
   margin-bottom: 3px;
 }
 
-.open-access {
-  margin-left: 3px;
-  color: #d66a00;
-}
-
 a {
   color: #0066b3;
   text-decoration: none;
@@ -452,5 +459,11 @@ a:hover {
   .publication-type {
     font-size: 16px;
   }
+}
+
+.publication { min-width: 0; overflow-wrap: anywhere; }
+.affiliation { max-width: 100%; }
+@media (max-width: 767px) {
+  .publication { padding-top: 8px; }
 }
 </style>

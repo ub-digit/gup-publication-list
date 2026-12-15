@@ -1,7 +1,10 @@
-export default defineEventHandler(async (event) => {
-    console.log('Fetching project data from Elasticsearch...')
+type ProjectHit = {
+    _source: { id: number; title?: unknown }
+}
 
-    const response = await fetch('http://localhost:9200/projects/_search', {
+export default defineEventHandler(async (event) => {
+    const config = useRuntimeConfig(event)
+    const response = await fetch(`${config.elasticsearchUrl}/projects/_search`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json'
@@ -10,7 +13,6 @@ export default defineEventHandler(async (event) => {
             size: 1000
         })
     })
-
     if (!response.ok) {
         throw createError({
             statusCode: response.status,
@@ -18,20 +20,16 @@ export default defineEventHandler(async (event) => {
         })
     }
 
-    const data = await response.json()
+    const data: { hits?: { hits?: ProjectHit[] } } = await response.json()
 
-    const projects = data.hits?.hits
-        ?.map((hit: any) => {
-            const project = hit._source
-
-            return {
-                label: project.title ?? project.name ?? project.project,
-                value: project.project_id ?? project.id
+    return (data.hits?.hits ?? [])
+        .flatMap(({ _source: project }) => {
+            const label = typeof project.title === 'string' ? project.title.trim() : ''
+            if (!label) {
+                console.warn('Omitting project with missing title', { id: project.id })
+                return []
             }
+            return [{ label, value: project.id }]
         })
-        .filter((project: { label?: string; value?: number }) => project.label && project.value != null)
-        .sort((a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label))
-        ?? []
-
-    return projects
+        .sort((a, b) => a.label.localeCompare(b.label))
 })

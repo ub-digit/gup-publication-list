@@ -1,0 +1,20 @@
+services:
+  publication-list:
+    image: docker.ub.gu.se/gup-publication-list:${GIT_REVISION:-local}${PLATFORM:-}
+    pull_policy: build
+    build:
+      context: ..
+      dockerfile: docker/build/pub-list/dockerfile
+    environment:
+      NUXT_GUP_URL: ${NUXT_GUP_URL:-http://localhost:8181}
+      NUXT_ADMIN_BACKEND_URL: ${NUXT_ADMIN_BACKEND_URL}
+      NUXT_ELASTICSEARCH_URL: ${NUXT_ELASTICSEARCH_URL}
+    ports:
+      - "55000:5001"
+    networks:
+      - gup-admin
+
+networks:
+  gup-admin:
+    name: gup-admin_gup-admin
+    external: true
