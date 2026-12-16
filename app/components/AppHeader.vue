@@ -4,7 +4,7 @@
       <div class="gup-header__brand">
         <NuxtLink to="/publications/list" class="gup-header__org">
           <img
-            :src="`/images/gub-textlogo-${locale}.svg`"
+            :src="locale === 'en' ? libraryLogoEn : libraryLogoSv"
             :alt="$t('nav.library')"
             :width="locale === 'en' ? 113 : 134"
             height="22"
@@ -39,6 +39,9 @@
 </template>
 
 <script setup lang="ts">
+import libraryLogoEn from '~/assets/images/gub-textlogo-en.svg?url'
+import libraryLogoSv from '~/assets/images/gub-textlogo-sv.svg?url'
+
 const { locale, t } = useI18n()
 const menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement | null>(null)
@@ -90,6 +93,8 @@ const toggleLocale = () => router.replace({
 
 .gup-header__org {
   max-width: 100%;
+  color: inherit;
+  text-decoration: none;
 }
 
 .gup-header__org img {
