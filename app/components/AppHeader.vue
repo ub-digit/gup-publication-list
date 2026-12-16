@@ -3,7 +3,12 @@
     <div class="gup-header__inner">
       <div class="gup-header__brand">
         <NuxtLink to="/publications/list" class="gup-header__org">
-          GÖTEBORGS<br />UNIVERSITETSBIBLIOTEK
+          <img
+            :src="`/images/gub-textlogo-${locale}.svg`"
+            :alt="$t('nav.library')"
+            :width="locale === 'en' ? 113 : 134"
+            height="22"
+          />
         </NuxtLink>
         <span class="gup-header__divider" aria-hidden="true" />
         <NuxtLink to="/publications/list" class="gup-header__app">GUP</NuxtLink>
@@ -34,10 +39,11 @@
 </template>
 
 <script setup lang="ts">
-const { locale, setLocale, t } = useI18n()
+const { locale, t } = useI18n()
 const menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement | null>(null)
 const route = useRoute()
+const router = useRouter()
 const closeMenu = (restoreFocus = false) => {
   if (!menuOpen.value) return
   menuOpen.value = false
@@ -53,9 +59,11 @@ const navItems = computed(() =>
 
 const localeLabel = computed(() => (locale.value === 'sv' ? 'English' : 'Svenska'))
 
-const toggleLocale = () => {
-  setLocale(locale.value === 'sv' ? 'en' : 'sv')
-}
+const toggleLocale = () => router.replace({
+  path: route.path,
+  query: { ...route.query, lang: locale.value === 'sv' ? 'en' : 'sv' },
+  hash: route.hash
+})
 </script>
 
 <style scoped>
@@ -68,8 +76,8 @@ const toggleLocale = () => {
 .gup-header__inner {
   display: flex;
   align-items: stretch;
-  min-height: 56px;
-  padding: 0 20px;
+  min-height: 52px;
+  padding: 0 15px;
   gap: 20px;
 }
 
@@ -81,10 +89,13 @@ const toggleLocale = () => {
 }
 
 .gup-header__org {
-  color: #fff;
-  text-decoration: none;
-  font: 400 11px/1.15 "Helvetica Neue", Helvetica, Arial, sans-serif;
-  text-transform: uppercase;
+  max-width: 100%;
+}
+
+.gup-header__org img {
+  display: block;
+  max-width: 100%;
+  height: auto;
 }
 
 .gup-header__divider {
@@ -148,7 +159,7 @@ const toggleLocale = () => {
     padding: 8px 16px;
   }
   .gup-header__brand { gap: 8px; min-width: 0; flex-wrap: wrap; }
-  .gup-header__org { font-size: 8px; }
+  .gup-header__org { max-width: min(108px, 100%); }
   .gup-header__app { font-size: 20px; }
   .gup-header__lang { order: initial; margin: 0; padding: 0 4px; }
   .gup-header__menu-button {
