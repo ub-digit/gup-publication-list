@@ -26,10 +26,7 @@ export default defineNuxtConfig({
       { code: 'sv', language: 'sv-SE', file: 'sv.json' },
       { code: 'en', language: 'en-GB', file: 'en.json' }
     ],
-    detectBrowserLanguage: {
-      useCookie: true,
-      cookieKey: 'gup_locale'
-    }
+    detectBrowserLanguage: false
   },
   runtimeConfig: {
     elasticsearchUrl: 'http:localhost:9200',
