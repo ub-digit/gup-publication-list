@@ -60,9 +60,9 @@ const toggleLocale = () => {
 
 <style scoped>
 .gup-header {
-  background: #005ea8;
+  background: #004b89;
   color: #fff;
-  font-family: "Open Sans", sans-serif;
+  font-family: "Open Sans", Arial, sans-serif;
 }
 
 .gup-header__inner {
@@ -83,10 +83,7 @@ const toggleLocale = () => {
 .gup-header__org {
   color: #fff;
   text-decoration: none;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1.15;
+  font: 400 11px/1.15 "Helvetica Neue", Helvetica, Arial, sans-serif;
   text-transform: uppercase;
 }
 
@@ -99,9 +96,7 @@ const toggleLocale = () => {
 .gup-header__app {
   color: #fff;
   text-decoration: none;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font: 400 22px/24px "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 .gup-header__nav {
@@ -116,16 +111,17 @@ const toggleLocale = () => {
   padding: 0 12px;
   color: #fff;
   text-decoration: none;
-  font-size: 15px;
-  border-bottom: 3px solid transparent;
+  font-size: 14px;
+  border-bottom: 2px solid transparent;
 }
 
-.gup-header__link:hover {
+.gup-header__link:hover:not(.is-active) {
   background: rgba(255, 255, 255, 0.08);
 }
 
 .gup-header__link.is-active {
-  border-bottom-color: #7eb6e6;
+  color: #63c6e3;
+  border-bottom-color: #5bc0de;
 }
 
 .gup-header__lang {
@@ -134,7 +130,7 @@ const toggleLocale = () => {
   color: #fff;
   text-decoration: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 11.2px;
   cursor: pointer;
 }
 

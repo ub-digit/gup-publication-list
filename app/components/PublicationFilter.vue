@@ -472,12 +472,23 @@ const numericInputFilter = (input: string): boolean => {
 
 .sort-field {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.sort-field .multiselect { width: 144px; min-width: 0; margin: 0; }
+.sort-field .multiselect {
+  width: 13rem;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.sort-field :deep(.multiselect-dropdown) {
+  max-height: none;
+  overflow: visible;
+}
 
 .field .multiselect:focus-within, .sort-field .multiselect:focus-within { outline: 3px solid #b04d00; outline-offset: 3px; }
 
