@@ -216,6 +216,41 @@ const endYearOptions = computed(() => {
   return yearOptions.value.filter(year => year >= filters.value.start_year)
 })
 
+const yearSelects = {
+  start_year: useTemplateRef<InstanceType<typeof Multiselect>>('startYearSelect'),
+  end_year: useTemplateRef<InstanceType<typeof Multiselect>>('endYearSelect')
+}
+
+type YearField = keyof typeof yearSelects
+
+const commitYear = (field: YearField, input: string | null) => {
+  if (!input || !/^\d{4}$/.test(input)) return
+  const year = Number(input)
+  if (year === 0) return
+
+  filters.value[field] = year
+  const select = yearSelects[field].value
+  select?.clearSearch()
+  select?.clearPointer()
+  select?.close()
+}
+
+const handleYearEnter = (field: YearField, event: KeyboardEvent) => {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement)) return
+
+  if (event.isComposing || event.keyCode === 229) {
+    event.stopPropagation()
+    return
+  }
+
+  // An open dropdown with no typed year still supports keyboard option selection.
+  if (!input.value && input.getAttribute('aria-expanded') === 'true') return
+
+  event.preventDefault()
+  event.stopPropagation()
+  commitYear(field, input.value)
+}
 
 const peerReviewed = computed({
   get: () => filters.value.ref_value === 'ISREF',
@@ -372,10 +407,6 @@ watch(
   { immediate: true, flush: 'sync' }
 )
 
-// Filter function to only allow numeric input
-const numericInputFilter = (input: string): boolean => {
-  return /^\d*$/.test(input)
-}
 </script>
 
 
@@ -519,33 +550,39 @@ const numericInputFilter = (input: string): boolean => {
     <!-- Row 1: Startår + Slutår + checkboxes -->
     <div class="filters-row">
       <div class="year-group">
-        <div class="field">
+        <div class="field" @keydown.enter.capture="handleYearEnter('start_year', $event)">
           <label for="start-year">{{ $t('filter.startYear') }}</label>
           <Multiselect
             id="start-year"
+            ref="startYearSelect"
             v-model="filters.start_year"
             :options="startYearOptions"
             :placeholder="$t('filter.startYear')"
             :can-clear="true"
             :searchable="true"
-            :create-option="true"
-            :filter-results="false"
-            :input-filter="numericInputFilter"
+            :allow-absent="true"
+            :search-start="true"
+            :attrs="{ inputmode: 'numeric' }"
+            :regex="/^\d$/"
+            @search-change="commitYear('start_year', $event)"
           />
         </div>
 
-        <div class="field">
+        <div class="field" @keydown.enter.capture="handleYearEnter('end_year', $event)">
           <label for="end-year">{{ $t('filter.endYear') }}</label>
           <Multiselect
             id="end-year"
+            ref="endYearSelect"
             v-model="filters.end_year"
             :options="endYearOptions"
             :placeholder="$t('filter.endYear')"
             :can-clear="true"
             :searchable="true"
-            :create-option="true"
-            :filter-results="false"
-            :input-filter="numericInputFilter"
+            :allow-absent="true"
+            :search-start="true"
+            :attrs="{ inputmode: 'numeric' }"
+            :regex="/^\d$/"
+            @search-change="commitYear('end_year', $event)"
           />
         </div>
       </div>
