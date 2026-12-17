@@ -2,14 +2,13 @@
   <header class="gup-header" @keydown.esc="closeMenu(true)">
     <div class="gup-header__inner">
       <div class="gup-header__brand">
-        <NuxtLink to="/publications/list" class="gup-header__org">
-          <img
-            :src="locale === 'en' ? libraryLogoEn : libraryLogoSv"
-            :alt="$t('nav.library')"
-            :width="locale === 'en' ? 113 : 134"
-            height="22"
-          />
-        </NuxtLink>
+        <img
+          class="gup-header__org"
+          :src="locale === 'en' ? libraryLogoEn : libraryLogoSv"
+          :alt="$t('nav.library')"
+          :width="locale === 'en' ? 113 : 134"
+          height="22"
+        />
         <span class="gup-header__divider" aria-hidden="true" />
         <NuxtLink :to="gupUrl || '/publications/list'" :external="!!gupUrl" class="gup-header__app">GUP</NuxtLink>
       </div>
@@ -93,13 +92,6 @@ const toggleLocale = () => router.replace({
 }
 
 .gup-header__org {
-  max-width: 100%;
-  color: inherit;
-  text-decoration: none;
-}
-
-.gup-header__org img {
-  display: block;
   max-width: 100%;
   height: auto;
 }
