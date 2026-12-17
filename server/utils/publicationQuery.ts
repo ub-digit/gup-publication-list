@@ -11,6 +11,11 @@ export function buildPublicationQuery(filter: Record<string, any>, options: { fr
             term: {
               source: 'gup'
             }
+          },
+          {
+            term: {
+              deleted: false
+            }
           }
         ]
       }

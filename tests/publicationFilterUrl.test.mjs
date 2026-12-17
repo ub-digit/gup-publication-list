@@ -21,6 +21,7 @@ test('round-trips query parameters and applies all filters to search and export'
   assert.deepEqual(search.query, exportQuery.query)
   assert.deepEqual(search.query.bool.filter, [
     { term: { source: 'gup' } },
+    { term: { deleted: false } },
     { terms: { 'authors.person.id': [194321, 149081, 1335095] } },
     { terms: { publication_type_id: [21] } },
     { terms: { 'authors.affiliations.faculty_id': [63] } },

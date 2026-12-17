@@ -23,6 +23,7 @@ test('combines faculty, institution, series and project filters in list and expo
   assert.deepEqual(list.query, download.query)
   assert.deepEqual(list.query.bool.filter, [
     {term:{source:'gup'}},
+    {term:{deleted:false}},
     {terms:{'authors.affiliations.faculty_id':[81]}},
     {terms:{'authors.affiliations.department_id':[1126,1621]}},
     {terms:{'series.series_id':[4,7]}},
@@ -30,12 +31,16 @@ test('combines faculty, institution, series and project filters in list and expo
   ])
 })
 
-test('normalizes relationship IDs and removes filters when selections are cleared', () => {
+test('normalizes relationship IDs and retains required filters when selections are cleared', () => {
   const body = buildPublicationQuery({department_id:['','1621','1621','bad',null],serie_id:'4,7',project_id:[-1,0,1.2],faculty_id:null})
   assert.deepEqual(body.query.bool.filter, [
     {term:{source:'gup'}},
+    {term:{deleted:false}},
     {terms:{'authors.affiliations.department_id':[1621]}},
     {terms:{'series.series_id':[4,7]}}
   ])
-  assert.deepEqual(buildPublicationQuery({department_id:[],serie_id:[],project_id:[],faculty_id:null}).query.bool.filter,[{term:{source:'gup'}}])
+  assert.deepEqual(buildPublicationQuery({department_id:[],serie_id:[],project_id:[],faculty_id:null}).query.bool.filter, [
+    {term:{source:'gup'}},
+    {term:{deleted:false}}
+  ])
 })
