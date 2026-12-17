@@ -86,10 +86,11 @@ Compose reads the backend URLs from `docker/.env` and joins the existing
 docker compose --env-file docker/.env -f docker/docker-compose.yml up -d --build
 ```
 
-## GUP management link
+## GUP links
 
-Set `NUXT_GUP_URL` to the browser-accessible base URL of GUP. For the local
-`docker-gup-frontend-1` container, use `http://localhost:8181` (host port 8181
+Set `NUXT_GUP_URL` to the browser-accessible base URL of GUP. The header's GUP
+link opens this URL, and publication management links use it as their base.
+For the local `docker-gup-frontend-1` container, use `http://localhost:8181` (host port 8181
 for container port 4200). When accessing the app from another computer, replace
 `localhost` with the Docker host's hostname. Both Compose configurations pass
 this variable to Nuxt at runtime. Recreate the app container after changing it.

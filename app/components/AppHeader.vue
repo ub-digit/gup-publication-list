@@ -11,7 +11,7 @@
           />
         </NuxtLink>
         <span class="gup-header__divider" aria-hidden="true" />
-        <NuxtLink to="/publications/list" class="gup-header__app">GUP</NuxtLink>
+        <NuxtLink :to="gupUrl || '/publications/list'" :external="!!gupUrl" class="gup-header__app">GUP</NuxtLink>
       </div>
 
       <button type="button" class="gup-header__lang" @click="toggleLocale">{{ localeLabel }}</button>
@@ -43,6 +43,7 @@ import libraryLogoEn from '~/assets/images/gub-textlogo-en.svg?url'
 import libraryLogoSv from '~/assets/images/gub-textlogo-sv.svg?url'
 
 const { locale, t } = useI18n()
+const gupUrl = useState<string>('gup-url')
 const menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement | null>(null)
 const route = useRoute()

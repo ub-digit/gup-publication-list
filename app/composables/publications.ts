@@ -6,18 +6,22 @@
 
 // composables/usePublications.ts
 export function usePublications(filter: Ref<Record<string, any>> | ComputedRef<Record<string, any>>) {
+  const pendingRequestBody = computed(() => JSON.stringify(filter.value))
+  const requestBody = ref(pendingRequestBody.value)
+
+  // Wait for dependent filter and pagination updates before starting a search.
+  watch(pendingRequestBody, (body) => {
+    requestBody.value = body
+  }, { flush: 'post' })
+
   return useAsyncData(
-    // key must change when any part of the filter changes
-    () => `publications-${JSON.stringify(filter.value)}`,
+    () => `publications-${requestBody.value}`,
     () => $fetch('/api/publications', {
-      method: 'POST', 
+      method: 'POST',
       headers: {
-      'Content-Type': 'application/json'
-      },                    // or GET with query if you prefer
-      body: filter.value,                 // entire filter object goes to the backend
-    }),
-    {
-      watch: [filter],                    // refetch whenever the filter object changes
-    }
+        'Content-Type': 'application/json'
+      },
+      body: requestBody.value
+    })
   )
 }
