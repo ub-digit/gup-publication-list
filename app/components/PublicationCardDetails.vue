@@ -260,6 +260,35 @@ const authors = computed(() =>
     }))
 )
 
+useHead(() => {
+  const { title, pubyear, sourcetitle, sourcevolume, sourceissue } = props.publication
+  const fields = {
+    citation_title: title,
+    citation_publication_date: pubyear,
+    citation_journal_title: sourcetitle,
+    citation_volume: sourcevolume,
+    citation_issue: sourceissue
+  }
+
+  const meta = Object.entries(fields).flatMap(([name, value]) => {
+    const content = String(value ?? '').trim()
+    return content ? [{ name, content }] : []
+  })
+
+  const authorMeta = authors.value.flatMap(({ person }, index) => {
+    const content = [person.last_name, person.first_name]
+      .map(name => name?.trim())
+      .filter(Boolean)
+      .join(', ')
+    const key = `citation-author-${index}`
+
+    // Keep repeated author tags distinct during SSR and client hydration.
+    return content ? [{ name: 'citation_author', content, key, 'data-hid': key }] : []
+  })
+
+  return { meta: [...meta, ...authorMeta] }
+})
+
 /*
  * Build:
  *
